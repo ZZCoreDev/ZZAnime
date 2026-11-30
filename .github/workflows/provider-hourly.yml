@@ -92,6 +92,7 @@ jobs:
           node --no-warnings test_tope_conexion.mjs
           node --no-warnings test_owner_admin.mjs
           python3 test_new_series.py
+          python3 test_discord_feed.py
           node --no-warnings ../help-worker/test_help_worker.mjs
           node --no-warnings ../help-worker/test_signal_security.mjs
       - name: Prueba aislada con lector real de la app
@@ -145,6 +146,16 @@ jobs:
           ZZ_LINK_DOOR: ${{ vars.ZZ_LINK_DOOR || 'on' }}
           ZZ_LEGACY_SERIES: ${{ vars.ZZ_LEGACY_SERIES || 'closed' }}
         run: python3 run.py --collect --publish
+      # 30/11/2026 (Robin): #nuevos-capitulos de Discord se rellena solo con lo ya publicado; si falla, la vuelta sigue.
+      - name: Avisar en Discord de los capítulos nuevos ya publicados
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          ZZ_DISCORD_WEBHOOK: ${{ secrets.ZZ_DISCORD_WEBHOOK }}
+        run: python3 discord_feed.py
       - name: Guardar avances y reintentos sin repetir capítulos
         if: always() && inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         working-directory: data
