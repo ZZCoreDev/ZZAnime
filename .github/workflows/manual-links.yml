@@ -51,7 +51,9 @@ jobs:
           ref: provider-data
           ssh-key: ${{ secrets.ZZ_DATA_DEPLOY_KEY }}
           path: data-key
-          persist-credentials: false
+          # Este paso solo existe para dar la llave al git push de abajo: sin guardar credenciales no hay
+          # core.sshCommand y el guardado fallaba cada día (26–30/11). La llave se borra sola al acabar el trabajo.
+          persist-credentials: true
           sparse-checkout: state/pc-import-status.json
           sparse-checkout-cone-mode: false
       - name: Guardar la memoria en el repositorio privado (un único commit, se reemplaza)
