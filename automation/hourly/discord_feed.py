@@ -11,6 +11,8 @@ nube ZZ_EDITOR_CLOUD_KEY, la misma de «Enlaces de tus fichas») y anuncia «Nue
 vez por ficha (discord-fichas.json). La primera vez da por conocidas todas las fichas que ya había y solo anuncia la
 última publicada en las 24 h anteriores (prueba). Una ficha sin capítulos espera a tenerlos; si aparecen más de 20
 de golpe (una importación) no se anuncian, para no inundar el canal.
+30/11/2026 (Robin): también los capítulos nuevos de esas fichas, un mensaje por ficha («Capítulo 5» / «Capítulos 5–8»),
+con el enlace al capítulo; la primera vez lo que ya había se da por anunciado.
 """
 import datetime, hashlib, json, os, re, sys, time, urllib.request, urllib.error, pathlib
 
@@ -188,7 +190,7 @@ def editor_fichas(key):
 
 
 def ficha_row(item):
-    """[id, título, tipo, año, sinopsis, portada, capítulos, publicada] o None si la ficha no es válida."""
+    """[id, título, tipo, año, sinopsis, portada, capítulos, publicada, números] o None si la ficha no es válida."""
     if not isinstance(item, dict) or not isinstance(item.get('id'), str) or not UUID.match(item['id']):
         return None
     body = item.get('body')
@@ -197,11 +199,12 @@ def ficha_row(item):
     cover = body.get('cover') if isinstance(body.get('cover'), dict) else {}
     sha = cover.get('sha256') if isinstance(cover.get('sha256'), str) and SHA.match(cover['sha256']) else ''
     numbers = item.get('episodeNumbers') if isinstance(item.get('episodeNumbers'), list) else []
-    chapters = len([n for n in numbers if isinstance(n, int) and not isinstance(n, bool) and 0 < n < 100000])
+    numbers = sorted(set(n for n in numbers if isinstance(n, int) and not isinstance(n, bool) and 0 < n < 100000))
+    chapters = len(numbers)
     year = body.get('year') if isinstance(body.get('year'), int) and 1900 <= body['year'] <= 2100 else 0
     synopsis = body.get('synopsis') if isinstance(body.get('synopsis'), str) else ''
     published = item.get('publishedAt') if isinstance(item.get('publishedAt'), str) else ''
-    return [item['id'], body['title'].strip()[:200], body['kind'], year, synopsis.strip(), sha, chapters, published]
+    return [item['id'], body['title'].strip()[:200], body['kind'], year, synopsis.strip(), sha, chapters, published, numbers]
 
 
 def published_ts(value):
@@ -215,7 +218,7 @@ def published_ts(value):
 
 
 def ficha_message(row):
-    uid, title, kind, year, synopsis, sha, chapters, published = row
+    uid, title, kind, year, synopsis, sha, chapters, published = row[:8]
     link = FICHA_WEB + uid
     movie = kind == 'movie'
     text = synopsis if len(synopsis) <= 350 else synopsis[:347].rstrip() + '…'
@@ -234,12 +237,39 @@ def ficha_message(row):
     return {'embeds': [embed], 'button': ('Ver película' if movie else 'Ver serie', link)}
 
 
+def chapters_message(row, numbers):
+    """Capítulos nuevos de una ficha del editor en un solo mensaje (como los de JK): «Capítulo 5» o «Capítulos 5–8»."""
+    uid, title, sha = row[0], row[1], row[5]
+    first, last = numbers[0], numbers[-1]
+    if len(numbers) == 1:
+        head = 'Capítulo %d' % first
+    elif numbers == list(range(first, last + 1)):
+        head = 'Capítulos %d–%d' % (first, last)
+    else:
+        head = '%d capítulos nuevos' % len(numbers)
+    link = FICHA_WEB + uid + '/' + str(last)
+    embed = {'author': {'name': 'Nuevo episodio publicado' if len(numbers) == 1 else 'Nuevos episodios publicados'},
+             'title': (head + ' · ' + title)[:256], 'url': link,
+             'description': 'Ya disponible en ZZAnime: web, app móvil y app de TV.', 'color': COLOR,
+             'footer': {'text': 'ZZAnime', 'icon_url': ICON}}
+    if sha:
+        embed['image'] = {'url': FICHA_IMG + uid + '/' + sha}
+    return {'embeds': [embed], 'button': ('Ver episodio', link)}
+
+
 def announce_fichas(data, hook, now, sender, fichas):
-    """Anuncia las fichas nuevas del editor una sola vez. Devuelve un texto corto para el registro."""
+    """Anuncia una sola vez las fichas nuevas del editor y, desde el 30/11 (Robin), los capítulos nuevos de las que ya
+    había (tops = el capítulo más alto ya anunciado de cada ficha). Devuelve un texto corto para el registro."""
     path = data / 'discord-fichas.json'
     state = read_state(path, {})
     known = set(x for x in state.get('known', []) if isinstance(x, str)) if isinstance(state.get('known'), list) else None
+    tops = state.get('tops') if isinstance(state.get('tops'), dict) else None
+    tops = {k: v for k, v in tops.items() if isinstance(k, str) and isinstance(v, int)} if tops is not None else None
     checked = state.get('checked') if isinstance(state.get('checked'), (int, float)) else 0
+
+    def save():
+        path.write_text(json.dumps({'checked': int(now), 'known': sorted(known), 'tops': tops or {}}, sort_keys=True, separators=(',', ':')), encoding='utf-8')
+
     if known is not None and now - checked < FICHAS_EVERY:
         return 'no toca'
     if fichas is None:
@@ -250,11 +280,12 @@ def announce_fichas(data, hook, now, sender, fichas):
     items = fichas()
     if not isinstance(items, list) or not items:
         if known is not None:  # se vuelve a probar dentro de 30 min, no en cada vuelta
-            path.write_text(json.dumps({'checked': int(now), 'known': sorted(known)}, separators=(',', ':')), encoding='utf-8')
+            save()
         return 'sin catálogo'
     rows = [r for r in map(ficha_row, items) if r]
     ids = set(r[0] for r in rows)
     ready = [r for r in rows if r[6] > 0]
+    absorbed = []
     if known is None:  # primera vez: lo de antes se da por anunciado, salvo la última publicada en 24 h (prueba)
         recent = sorted((r for r in rows if -3600 <= now - published_ts(r[7]) < FICHAS_FIRST_HOURS * 3600), key=lambda r: published_ts(r[7]))
         todo = [r for r in recent if r[6] > 0][-1:]
@@ -265,19 +296,45 @@ def announce_fichas(data, hook, now, sender, fichas):
         new = sorted((r for r in ready if r[0] not in known), key=lambda r: published_ts(r[7]))
         if len(new) > FICHAS_FLOOD:
             known |= set(r[0] for r in new)
-            new = []
+            absorbed, new = new, []
             result = 'importación sin anunciar'
         else:
             result = 'ok'
         todo = new[:FICHAS_PER_RUN]
+    if tops is None:  # primera vez con capítulos: lo que ya hay se da por anunciado
+        tops = {r[0]: r[8][-1] for r in ready if r[0] in known}
+    for row in absorbed:  # importación: sus capítulos tampoco se anuncian
+        tops[row[0]] = row[8][-1]
     sent = 0
     for row in todo:  # de la más antigua a la más nueva
         if not sender(hook, ficha_message(row)):
             break
         known.add(row[0])
+        tops[row[0]] = row[8][-1]  # sus capítulos van dentro del anuncio de la serie
         sent += 1
-    path.write_text(json.dumps({'checked': int(now), 'known': sorted(known)}, separators=(',', ':')), encoding='utf-8')
-    return '%s, %d nuevas anunciadas' % (result, sent)
+    # Capítulos nuevos (más altos que el último anunciado) de las fichas ya conocidas; una que estaba vacía anuncia
+    # sus primeros capítulos. Muchas fichas a la vez = importación: se apuntan sin anunciar.
+    grown = []
+    for row in ready:
+        if row[0] not in known or row[2] == 'movie':
+            continue
+        fresh = [n for n in row[8] if n > tops.get(row[0], 0)]
+        if fresh:
+            grown.append((row, fresh))
+    chapters = 0
+    if len(grown) > FICHAS_FLOOD:
+        for row, fresh in grown:
+            tops[row[0]] = fresh[-1]
+        result += ', capítulos de importación sin anunciar'
+    else:
+        for row, fresh in grown[:PER_RUN]:
+            if not sender(hook, chapters_message(row, fresh)):
+                break
+            tops[row[0]] = fresh[-1]
+            chapters += 1
+    tops = {k: v for k, v in tops.items() if k in ids or k in known}
+    save()
+    return '%s, %d nuevas anunciadas, %d fichas con capítulos nuevos' % (result, sent, chapters)
 
 
 def read_state(path, default):

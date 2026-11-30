@@ -200,4 +200,40 @@ d.main(tmp, HOOK, cat, NOW, s, getter(old))
 assert s.calls == [] and len(fstate(tmp)['known']) == 3
 tmp, cat = setup([])
 assert d.announce_fichas(tmp, HOOK, NOW, Sender(), None) == 'sin llave'
+# ---- Capítulos nuevos de las fichas del editor (30/11) ----
+# Estado como el de la nube hoy (sin «tops»): lo que ya hay se da por anunciado, sin mensajes.
+v1, hueca, peli2 = ficha(1, 'Vieja 1', chapters=(1, 2)), ficha(2, 'Hueca', chapters=()), ficha(3, 'Peli 2', kind='movie', chapters=(1,))
+tmp, cat = setup([])
+(tmp / 'discord-fichas.json').write_text(json.dumps({'checked': 0, 'known': [v1['id'], hueca['id'], peli2['id']]}))
+s = Sender()
+d.main(tmp, HOOK, cat, NOW, s, getter([v1, hueca, peli2]))
+assert s.calls == [] and fstate(tmp)['tops'] == {v1['id']: 2, peli2['id']: 1}
+t = NOW
+def ronda(items, ok=True):
+    global t
+    t += 1900
+    s = Sender(ok)
+    d.main(tmp, HOOK, cat, t, s, getter(items))
+    return s
+s = ronda([ficha(1, 'Vieja 1', chapters=(1, 2, 3)), hueca, peli2])
+assert s.titles() == ['Capítulo 3 · Vieja 1'], s.titles()
+e = s.calls[0]['embeds'][0]
+assert e['url'] == d.FICHA_WEB + v1['id'] + '/3' and e['author']['name'] == 'Nuevo episodio publicado'
+assert e['image']['url'] == d.FICHA_IMG + v1['id'] + '/' + 'c' * 64 and s.calls[0]['button'] == ('Ver episodio', e['url'])
+assert ronda([ficha(1, 'Vieja 1', chapters=(1, 2, 3)), hueca, peli2]).calls == []  # no repite
+s = ronda([ficha(1, 'Vieja 1', chapters=range(1, 7)), ficha(2, 'Hueca', chapters=(1, 2)), ficha(3, 'Peli 2', kind='movie', chapters=(1, 2))])
+assert sorted(s.titles()) == ['Capítulos 1–2 · Hueca', 'Capítulos 4–6 · Vieja 1'], s.titles()  # la película no
+assert s.calls[0]['embeds'][0]['author']['name'] == 'Nuevos episodios publicados'
+assert ronda([ficha(1, 'Vieja 1', chapters=(1, 2, 3, 4, 5, 6, 8, 10))], ok=False).calls  # Discord falla: se reintenta
+assert ronda([ficha(1, 'Vieja 1', chapters=(1, 2, 3, 4, 5, 6, 8, 10))]).titles() == ['2 capítulos nuevos · Vieja 1']
+# Serie nueva: sus capítulos van en su anuncio, no se repiten como capítulos.
+s = ronda([ficha(40, 'Recién', chapters=(1, 2, 3))])
+assert s.titles() == ['Recién']
+assert ronda([ficha(40, 'Recién', chapters=(1, 2, 3))]).calls == []
+# Muchas fichas con capítulos a la vez (importación) no inundan el canal.
+lote = [ficha(200 + i, 'Lote %d' % i) for i in range(25)]
+assert ronda(lote).calls == []  # 25 series de golpe: importación, sin anunciar
+assert ronda([ficha(200 + i, 'Lote %d' % i, chapters=(1, 2, 3)) for i in range(25)]).calls == []
+assert all(fstate(tmp)['tops'][f['id']] == 3 for f in lote)
+assert ronda([ficha(200, 'Lote 0', chapters=(1, 2, 3, 4))]).titles() == ['Capítulo 4 · Lote 0']  # luego, normal
 print('test_discord_feed: OK')
