@@ -1,6 +1,7 @@
 # 24/11/2026 (Robin): GitHub vigila las piezas de la nube y prepara sus actualizaciones cada lunes (muchos avisos de
 # Aikido venían de piezas viejas). Las pruebas están en .github/workflows/actualizaciones.yml: las pequeñas que pasan
-# las pruebas se integran solas; las grandes y las de Python (voz y doblaje, torch) esperan a que Robin las apruebe.
+# las pruebas se integran solas; las grandes esperan a que Robin las apruebe.
+# 30/11/2026 (Robin): retirado el doblaje (automation/dubbing), que no se usaba; ya no se vigila pip.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,15 +16,5 @@ updates:
     schedule: {interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid}
     groups:
       nube-pequenas: {patterns: ["*"], update-types: [minor, patch]}
-    open-pull-requests-limit: 5
-    commit-message: {prefix: "actualizacion"}
-  - package-ecosystem: pip
-    directory: /automation/dubbing
-    schedule: {interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid}
-    groups:
-      # 24/11: torch y compañía van SIEMPRE juntos y aparte (versiones que deben casar entre sí; en el PC es la
-      # versión «+cpu»): nunca dentro de «pequeñas» y nunca se integran solos.
-      voz-doblaje: {patterns: ["torch", "torchaudio", "torchvision", "torchcodec", "transformers", "huggingface-hub", "huggingface_hub"]}
-      python-pequenas: {patterns: ["*"], exclude-patterns: ["torch*", "transformers", "huggingface*"], update-types: [minor, patch]}
     open-pull-requests-limit: 5
     commit-message: {prefix: "actualizacion"}

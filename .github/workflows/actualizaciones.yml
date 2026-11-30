@@ -1,7 +1,7 @@
 # 24/11/2026 (Robin): pruebas de las actualizaciones que prepara GitHub (Dependabot, ver .github/dependabot.yml).
-# - Pasa las mismas pruebas sin red que usan las tareas de la nube (Worker, capítulos, doblaje).
+# - Pasa las mismas pruebas sin red que usan las tareas de la nube (Worker, capítulos, reproducción).
 # - Solo si TODAS pasan y la actualización es pequeña (minor/patch) de acciones o de npm, se integra sola en main.
-# - Lo grande (major), lo de Python (voz/doblaje con torch) y Docker NUNCA se integra solo: queda la PR para Robin.
+# - Lo grande (major) y Docker NUNCA se integra solo: queda la PR para Robin. (30/11: doblaje retirado.)
 # - No usa secretos ni despliega nada; el permiso de escritura solo existe en el paso final de integrar.
 name: Pruebas de actualizaciones
 on:
@@ -42,11 +42,6 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium   # el probador abre un Chromium sin ventana, como en playback-probe.yml
           node --test test_probe.mjs test_select_paths.mjs
-      - name: Doblaje (dependencias con huella y pruebas)
-        working-directory: automation/dubbing
-        run: |
-          python3.12 -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements-ci.lock.txt
-          python3.12 -m unittest discover -s tests -v
   integrar:
     needs: pruebas
     if: github.event.pull_request.user.login == 'dependabot[bot]'
