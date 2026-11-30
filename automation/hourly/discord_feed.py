@@ -6,8 +6,13 @@ Una vez al día (desde las 17:00 UTC) manda también «Anime del día» con una 
 Portadas y sinopsis salen de series-meta.json (copia del buscador del editor; las portadas son públicas en
 portadas.zzanime.uk). El webhook es un secreto cifrado de GitHub (ZZ_DISCORD_WEBHOOK): nunca se imprime.
 Si falta o Discord falla, no rompe la vuelta: se reintenta en la siguiente.
+30/11/2026 (Robin, «Chicho Terremoto»): cada 30 min mira también la lista de fichas del editor (con la llave de la
+nube ZZ_EDITOR_CLOUD_KEY, la misma de «Enlaces de tus fichas») y anuncia «Nueva serie» / «Nueva película» una sola
+vez por ficha (discord-fichas.json). La primera vez da por conocidas todas las fichas que ya había y solo anuncia la
+última publicada en las 24 h anteriores (prueba). Una ficha sin capítulos espera a tenerlos; si aparecen más de 20
+de golpe (una importación) no se anuncian, para no inundar el canal.
 """
-import hashlib, json, os, re, sys, time, urllib.request, urllib.error, pathlib
+import datetime, hashlib, json, os, re, sys, time, urllib.request, urllib.error, pathlib
 
 EPISODE = re.compile(r'^https://jkanime\.net/([a-z0-9][a-z0-9_.-]{0,150})/([1-9][0-9]{0,4})/$')
 SERIES = re.compile(r'^https://jkanime\.net/([a-z0-9][a-z0-9_.-]{0,150})/$')
@@ -21,6 +26,15 @@ DAILY_NO_REPEAT = 120  # días sin repetir serie en «Anime del día»
 COLOR = 0xF5A623
 ICON = 'https://zzanime.uk/icono-zz.png'
 WEB = 'https://zzanime.uk/s/serie/'
+EDITOR = 'https://zzanime-editor.zzcoredev.workers.dev'  # igual que manual_links.py (probado con la llave de la nube)
+FICHA_WEB = 'https://zzanime.uk/s/ficha/'
+FICHA_IMG = 'https://editor.zzanime.uk/api/images/'   # portadas públicas del editor
+UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+SHA = re.compile(r'^[a-f0-9]{64}$')
+FICHAS_EVERY = 30 * 60    # la lista del editor se mira como mucho cada 30 min
+FICHAS_FIRST_HOURS = 24   # primera vez: solo la última ficha publicada en estas horas
+FICHAS_PER_RUN = 5
+FICHAS_FLOOD = 20         # más nuevas que esto de golpe = importación: se dan por conocidas sin anunciar
 
 
 def newest_index(data):
@@ -155,6 +169,117 @@ def send(hook, message):
     return True
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def editor_fichas(key):
+    """Lista publicada de fichas del editor, o None si no se pudo leer. La llave nunca sigue una redirección."""
+    request = urllib.request.Request(EDITOR + '/api/catalogue-all', headers={'User-Agent': 'ZZAnime-nube (discord_feed)', 'Accept': 'application/json'})
+    request.add_unredirected_header('X-ZZ-Cloud', key)
+    try:
+        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=30) as response:
+            items = json.loads(response.read(16 * 1024 * 1024)).get('items')
+        return items if isinstance(items, list) else None
+    except Exception as error:  # red, 401, 429, JSON roto: se reintenta en la siguiente vuelta
+        print(json.dumps({'fichas': 'sin catálogo', 'error': type(error).__name__}))
+        return None
+
+
+def ficha_row(item):
+    """[id, título, tipo, año, sinopsis, portada, capítulos, publicada] o None si la ficha no es válida."""
+    if not isinstance(item, dict) or not isinstance(item.get('id'), str) or not UUID.match(item['id']):
+        return None
+    body = item.get('body')
+    if not isinstance(body, dict) or not isinstance(body.get('title'), str) or not body['title'].strip() or body.get('kind') not in ('series', 'movie'):
+        return None
+    cover = body.get('cover') if isinstance(body.get('cover'), dict) else {}
+    sha = cover.get('sha256') if isinstance(cover.get('sha256'), str) and SHA.match(cover['sha256']) else ''
+    numbers = item.get('episodeNumbers') if isinstance(item.get('episodeNumbers'), list) else []
+    chapters = len([n for n in numbers if isinstance(n, int) and not isinstance(n, bool) and 0 < n < 100000])
+    year = body.get('year') if isinstance(body.get('year'), int) and 1900 <= body['year'] <= 2100 else 0
+    synopsis = body.get('synopsis') if isinstance(body.get('synopsis'), str) else ''
+    published = item.get('publishedAt') if isinstance(item.get('publishedAt'), str) else ''
+    return [item['id'], body['title'].strip()[:200], body['kind'], year, synopsis.strip(), sha, chapters, published]
+
+
+def published_ts(value):
+    m = re.match(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d{1,9})?(Z|[+-]\d\d:\d\d)$', value or '')
+    if not m:
+        return 0
+    try:
+        return int(datetime.datetime.fromisoformat(m.group(1) + ('+00:00' if m.group(2) == 'Z' else m.group(2))).timestamp())
+    except (ValueError, OverflowError):
+        return 0
+
+
+def ficha_message(row):
+    uid, title, kind, year, synopsis, sha, chapters, published = row
+    link = FICHA_WEB + uid
+    movie = kind == 'movie'
+    text = synopsis if len(synopsis) <= 350 else synopsis[:347].rstrip() + '…'
+    embed = {'author': {'name': 'Nueva película en ZZAnime' if movie else 'Nueva serie en ZZAnime'}, 'title': title[:256], 'url': link,
+             'description': text or 'Ya disponible en ZZAnime: web, app móvil y app de TV.', 'color': COLOR,
+             'footer': {'text': 'ZZAnime', 'icon_url': ICON}, 'fields': [{'name': '📖 Formato', 'value': 'Película' if movie else 'Serie', 'inline': True}]}
+    if year:
+        embed['fields'].append({'name': '📅 Año', 'value': str(year), 'inline': True})
+    if chapters and not movie:
+        embed['fields'].append({'name': '🎬 Capítulos', 'value': str(chapters), 'inline': True})
+    if sha:
+        embed['image'] = {'url': FICHA_IMG + uid + '/' + sha}
+    when = published_ts(published)
+    if when:
+        embed['timestamp'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(when))
+    return {'embeds': [embed], 'button': ('Ver película' if movie else 'Ver serie', link)}
+
+
+def announce_fichas(data, hook, now, sender, fichas):
+    """Anuncia las fichas nuevas del editor una sola vez. Devuelve un texto corto para el registro."""
+    path = data / 'discord-fichas.json'
+    state = read_state(path, {})
+    known = set(x for x in state.get('known', []) if isinstance(x, str)) if isinstance(state.get('known'), list) else None
+    checked = state.get('checked') if isinstance(state.get('checked'), (int, float)) else 0
+    if known is not None and now - checked < FICHAS_EVERY:
+        return 'no toca'
+    if fichas is None:
+        key = os.environ.get('ZZ_EDITOR_CLOUD_KEY', '').strip()
+        if not key:
+            return 'sin llave'
+        fichas = lambda: editor_fichas(key)
+    items = fichas()
+    if not isinstance(items, list) or not items:
+        if known is not None:  # se vuelve a probar dentro de 30 min, no en cada vuelta
+            path.write_text(json.dumps({'checked': int(now), 'known': sorted(known)}, separators=(',', ':')), encoding='utf-8')
+        return 'sin catálogo'
+    rows = [r for r in map(ficha_row, items) if r]
+    ids = set(r[0] for r in rows)
+    ready = [r for r in rows if r[6] > 0]
+    if known is None:  # primera vez: lo de antes se da por anunciado, salvo la última publicada en 24 h (prueba)
+        recent = sorted((r for r in rows if -3600 <= now - published_ts(r[7]) < FICHAS_FIRST_HOURS * 3600), key=lambda r: published_ts(r[7]))
+        todo = [r for r in recent if r[6] > 0][-1:]
+        waiting = set(r[0] for r in recent if r[6] == 0)  # recién subida sin capítulos: se anunciará al tenerlos
+        known = ids - set(r[0] for r in todo) - waiting
+        result = 'primera vez'
+    else:
+        new = sorted((r for r in ready if r[0] not in known), key=lambda r: published_ts(r[7]))
+        if len(new) > FICHAS_FLOOD:
+            known |= set(r[0] for r in new)
+            new = []
+            result = 'importación sin anunciar'
+        else:
+            result = 'ok'
+        todo = new[:FICHAS_PER_RUN]
+    sent = 0
+    for row in todo:  # de la más antigua a la más nueva
+        if not sender(hook, ficha_message(row)):
+            break
+        known.add(row[0])
+        sent += 1
+    path.write_text(json.dumps({'checked': int(now), 'known': sorted(known)}, separators=(',', ':')), encoding='utf-8')
+    return '%s, %d nuevas anunciadas' % (result, sent)
+
+
 def read_state(path, default):
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
@@ -163,7 +288,7 @@ def read_state(path, default):
         return default
 
 
-def main(data=None, hook=None, catalogue=None, now=None, sender=send):
+def main(data=None, hook=None, catalogue=None, now=None, sender=send, fichas=None):
     data = pathlib.Path(data or os.environ.get('ZZ_DATA', ''))
     hook = (hook if hook is not None else os.environ.get('ZZ_DISCORD_WEBHOOK', '')).strip()
     if not hook:
@@ -175,8 +300,12 @@ def main(data=None, hook=None, catalogue=None, now=None, sender=send):
     now = now if now is not None else time.time()
     index = newest_index(data)
     feed = current_feed(index)
+    try:
+        nuevas = announce_fichas(data, hook, now, sender, fichas)
+    except OSError as error:  # nunca rompe los capítulos
+        nuevas = 'error ' + type(error).__name__
     if not feed:
-        print(json.dumps({'discord': 'sin feed'}))
+        print(json.dumps({'discord': 'sin feed', 'seriesNuevas': nuevas}))
         return 0
     meta = load_meta(catalogue or pathlib.Path(__file__).with_name('series-meta.json'))
     state_path = data / 'discord-posted.json'
@@ -207,7 +336,7 @@ def main(data=None, hook=None, catalogue=None, now=None, sender=send):
             daily = 'enviado'
         else:
             daily = 'pendiente'
-    print(json.dumps({'discord': 'ok', 'enviados': sent, 'pendientes': len(announce) - sent, 'animeDelDia': daily}))
+    print(json.dumps({'discord': 'ok', 'enviados': sent, 'pendientes': len(announce) - sent, 'animeDelDia': daily, 'seriesNuevas': nuevas}))
     return 0
 
 

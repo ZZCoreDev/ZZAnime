@@ -155,6 +155,8 @@ jobs:
         env:
           ZZ_DATA: ${{ github.workspace }}/data/state
           ZZ_DISCORD_WEBHOOK: ${{ secrets.ZZ_DISCORD_WEBHOOK }}
+          # 30/11 (Robin): series nuevas del editor; misma llave de solo lectura que «Enlaces de tus fichas». Nunca se imprime.
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
         run: python3 discord_feed.py
       - name: Guardar avances y reintentos sin repetir capítulos
         if: always() && inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
