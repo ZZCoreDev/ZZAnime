@@ -10,8 +10,8 @@ import hashlib,json,os,re,shutil,subprocess,sys,tempfile,urllib.request
 from pathlib import Path
 REPO=os.environ.get('GITHUB_REPOSITORY','ZZCoreDev/ZZAnime');TAG='v1.0';BACKUP='anteriores';KEEP=3
 OFFICIAL='71eabff504d6da93e1ab47ff83b6cc38bb002cdad6bc8a0ab93bc6fbbe40fd72';MAX=24*1024*1024
-KINDS={'mobile':{'package':'tv.jkanime.mobile','names':['ZZAnimeMobile.apk','JKAnimeMobile.apk'],'manifest':'update-mobile.json','label':'Móvil'},
-       'tv':{'package':'tv.jkanime.web','names':['ZZAnimeTV.apk','JKAnimeTV.apk'],'manifest':'update.json','label':'TV'}}
+KINDS={'mobile':{'package':'tv.jkanime.mobile','names':['ZZAnimeMobile.apk'],'manifest':'update-mobile.json','label':'Móvil'},
+       'tv':{'package':'tv.jkanime.web','names':['ZZAnimeTV.apk'],'manifest':'update.json','label':'TV'}}
 FORBIDDEN=['android.permission.OTHER_SENSORS','android.permission.ACCESS_LOCAL_NETWORK']
 def fail(msg):
     print('NO PUBLICADA: '+msg);summary('### No publicada\n\n'+msg);sys.exit(1)
@@ -72,7 +72,7 @@ def main():
     before=work/'before';before.mkdir()
     for name in names:run('gh','release','download',TAG,'--repo',REPO,'--dir',before,'--pattern',name)
     previous=json.loads((before/k['manifest']).read_text(encoding='utf-8'))
-    # repaso 14/11: BOTH published copies (ZZAnime… and JKAnime…) must match the manifest; the ZZAnime one is what is kept
+    # 01/12 (Robin): only the ZZAnime… copy is published now (old JKAnime… copies removed); it must match the manifest
     if any(sha(before/n)!=previous['sha256'] for n in k['names']):fail('la versión publicada no coincide con su manifiesto; no se toca nada')
     code=check_apk(apk,kind,previous['versionCode'],bt)
     # copy of what is published now, to put it back if needed
