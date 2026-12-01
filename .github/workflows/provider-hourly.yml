@@ -85,6 +85,7 @@ jobs:
           python3 test_extra_channel.py
           python3 test_identity_filter.py
           node test_channel_gate.mjs
+          node test_app_version.mjs
           node --no-warnings test_humano_estricto.mjs
           node --no-warnings test_identidad_serie.mjs
           node --no-warnings test_hcaptcha.mjs

@@ -3,6 +3,7 @@
 // "true", a ZZAnime session (checked with the project's public ES256 keys, no secret) or the cloud's own key
 // (X-ZZ-Cloud, for the publication check in run.py). CHANNEL_LIMIT slows down bulk copying per account.
 import {quotaAllows,quotaReport,banSelf,quotaTally,linkAllows,oneLinkAllows,humanOk,QuotaUnavailable,hcaptchaVerify,hcaptchaMark,hcaptchaPassed,ownerCounter,netOf,resetOwnerConf} from './quota.mjs';
+import {requiredVersions,versionAllows} from './app_version.mjs';
 export {Quota} from './quota.mjs';
 const ISSUER='https://zavtyglqhcfriqnnukqw.supabase.co/auth/v1',JWKS=ISSUER+'/.well-known/jwks.json';
 const PUBLIC=/^\/(?:(?:voe|extra|latino)\/)?channel(?:-v2)?\.json$/; // 23/11: channel-v2.json = same payload, new key
@@ -139,12 +140,12 @@ export async function handle(request,env,fetcher=(...a)=>globalThis.fetch(...a))
   const cors={'Access-Control-Allow-Origin':PAGE_ORIGIN,'Vary':'Origin'};
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':'GET','Access-Control-Allow-Headers':'Authorization, X-ZZ-Human, X-ZZ-Device','Access-Control-Max-Age':'600'}});
   if(request.method!=='GET')return deny(405,'method');
-  const r=await inner(request,env,fetcher),h=new Headers(r.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);
+  const r=await inner(request,env,fetcher,true),h=new Headers(r.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);
   return new Response(r.body,{status:r.status,headers:h});
  }
- return inner(request,env,fetcher);
+ return inner(request,env,fetcher,false);
 }
-async function inner(request,env,fetcher){
+async function inner(request,env,fetcher,web=false){
  const path=new URL(request.url).pathname;
  if(path==='/humano/h')return humanRoute(request,env,fetcher);
  // The daily-cap report also answers the cloud's own key (health_watch.py warns of new bans); never the other /owner/ files.
@@ -180,6 +181,8 @@ async function inner(request,env,fetcher){
  // 17/11 revisión de seguridad: with a session ONLY these exact shapes are served. Anything else (an encoded letter such as
  // /%73eries/, a double slash, other files) is 404, so no series file can be reached without going through the counter.
  if(!/^\/(?:opciones|enlace)$/.test(path)&&!/^\/(?:(?:voe|extra|latino)\/)?(?:indexes|lista|series)\/[a-z0-9]{1,64}\.bin$/.test(path))return deny(404,'not_found');
+ // 01/12/2026 (Robin): apps below the editor's required version get no data (app_version.mjs); the web keeps working.
+ if(!web&&!versionAllows(request,await requiredVersions(fetcher,ISSUER.replace('/auth/v1',''),SUPABASE_KEY)))return deny(426,'update_app');
  // 17/11 (Robin, «enlace a enlace»): /opciones = the servers of one chapter WITHOUT addresses (no quota); /enlace = ONE
  // address, after the per-link counter (oneLinkAllows) and, when it asks, «soy humano» for that very link. Off by default.
  if(path==='/opciones'||path==='/enlace'){
