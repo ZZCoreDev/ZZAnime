@@ -4,6 +4,7 @@
 // (X-ZZ-Cloud, for the publication check in run.py). CHANNEL_LIMIT slows down bulk copying per account.
 import {quotaAllows,quotaReport,banSelf,quotaTally,linkAllows,oneLinkAllows,humanOk,QuotaUnavailable,hcaptchaVerify,hcaptchaMark,hcaptchaPassed,ownerCounter,netOf,resetOwnerConf} from './quota.mjs';
 import {requiredVersions,versionAllows} from './app_version.mjs';
+import {deviceCheck} from './device_sig.mjs';
 export {Quota} from './quota.mjs';
 const ISSUER='https://zavtyglqhcfriqnnukqw.supabase.co/auth/v1',JWKS=ISSUER+'/.well-known/jwks.json';
 const PUBLIC=/^\/(?:(?:voe|extra|latino)\/)?channel(?:-v2)?\.json$/; // 23/11: channel-v2.json = same payload, new key
@@ -81,7 +82,7 @@ async function publicKey(kid,fetcher,now){
 }
 export async function sessionUser(request,fetcher=(...a)=>globalThis.fetch(...a),now=Date.now()){return (await sessionInfo(request,fetcher,now)).sub;}
 // 10/11: zz_new (claim added by the access-token hook, 031) marks accounts created in the last 7 days.
-export async function sessionInfo(request,fetcher=(...a)=>globalThis.fetch(...a),now=Date.now()){const sub=await verifiedSub(request,fetcher,now);return {sub:sub?sub.sub:'',fresh:!!sub&&sub.fresh};}
+export async function sessionInfo(request,fetcher=(...a)=>globalThis.fetch(...a),now=Date.now()){const sub=await verifiedSub(request,fetcher,now);return {sub:sub?sub.sub:'',fresh:!!sub&&sub.fresh,sid:sub?sub.sid:''};}
 async function verifiedSub(request,fetcher,now){
  const m=/^Bearer ([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(request.headers.get('Authorization')||'');if(!m)return '';
  try{
@@ -90,7 +91,7 @@ async function verifiedSub(request,fetcher,now){
   const key=await publicKey(header.kid,fetcher,now);if(!key)return '';
   if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64url(m[3]),new TextEncoder().encode(m[1]+'.'+m[2])))return '';
   // 2 h grace: a phone back from sleep sends its last token before refreshing it.
-  return claims.iss===ISSUER&&claims.role==='authenticated'&&claims.is_anonymous!==true&&typeof claims.sub==='string'&&claims.sub.length>0&&typeof claims.exp==='number'&&claims.exp*1000>now-60000&&(claims.nbf===undefined||typeof claims.nbf==='number'&&claims.nbf*1000<=now+60000)&&(claims.aud==='authenticated'||Array.isArray(claims.aud)&&claims.aud.includes('authenticated'))?/* 11/11 auditoría M-01: 1 min de tolerancia (la app 186+ renueva antes) */{sub:claims.sub,fresh:claims.zz_new===true}:'';
+  return claims.iss===ISSUER&&claims.role==='authenticated'&&claims.is_anonymous!==true&&typeof claims.sub==='string'&&claims.sub.length>0&&typeof claims.exp==='number'&&claims.exp*1000>now-60000&&(claims.nbf===undefined||typeof claims.nbf==='number'&&claims.nbf*1000<=now+60000)&&(claims.aud==='authenticated'||Array.isArray(claims.aud)&&claims.aud.includes('authenticated'))?/* 11/11 auditoría M-01: 1 min de tolerancia (la app 186+ renueva antes) */{sub:claims.sub,fresh:claims.zz_new===true,sid:typeof claims.session_id==='string'?claims.session_id:''}:''; // 01/12: sid = sesión (llave del aparato)
  }catch(e){if(e instanceof JwksUnavailable)throw e;return '';}
 }
 function same(a,b){if(!a||!b||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
@@ -138,7 +139,7 @@ export async function handle(request,env,fetcher=(...a)=>globalThis.fetch(...a))
  const path=new URL(request.url).pathname;
  if(request.headers.get('Origin')===PAGE_ORIGIN&&WEB_PATHS.test(path)){
   const cors={'Access-Control-Allow-Origin':PAGE_ORIGIN,'Vary':'Origin'};
-  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':'GET','Access-Control-Allow-Headers':'Authorization, X-ZZ-Human, X-ZZ-Device','Access-Control-Max-Age':'600'}});
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,'Access-Control-Allow-Methods':'GET','Access-Control-Allow-Headers':'Authorization, X-ZZ-Human, X-ZZ-Device, X-ZZ-Sig','Access-Control-Max-Age':'600'}});
   if(request.method!=='GET')return deny(405,'method');
   const r=await inner(request,env,fetcher,true),h=new Headers(r.headers);for(const [k,v] of Object.entries(cors))h.set(k,v);
   return new Response(r.body,{status:r.status,headers:h});
@@ -183,6 +184,9 @@ async function inner(request,env,fetcher,web=false){
  if(!/^\/(?:opciones|enlace)$/.test(path)&&!/^\/(?:(?:voe|extra|latino)\/)?(?:indexes|lista|series)\/[a-z0-9]{1,64}\.bin$/.test(path))return deny(404,'not_found');
  // 01/12/2026 (Robin): apps below the editor's required version get no data (app_version.mjs); the web keeps working.
  if(!web&&!versionAllows(request,await requiredVersions(fetcher,ISSUER.replace('/auth/v1',''),SUPABASE_KEY)))return deny(426,'update_app');
+ // 01/12/2026 (Robin, mejora 1): firma del aparato de esta sesión (device_sig.mjs, igual que en el editor). DEVICE_SIG
+ // count = solo apunta quién firma, quién certifica y quién no; enforce = rechaza. Nunca bloquea por una caída.
+ if(user&&(await deviceCheck(request,env,{user,sid:info.sid,server:'enlaces',db:{url:ISSUER.replace('/auth/v1',''),key:SUPABASE_KEY},fetcher,web})).block)return deny(401,'device');
  // 17/11 (Robin, «enlace a enlace»): /opciones = the servers of one chapter WITHOUT addresses (no quota); /enlace = ONE
  // address, after the per-link counter (oneLinkAllows) and, when it asks, «soy humano» for that very link. Off by default.
  if(path==='/opciones'||path==='/enlace'){
