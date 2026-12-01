@@ -13,11 +13,12 @@ const b64=x=>Buffer.from(typeof x==='string'?x:new Uint8Array(x)).toString('base
 const h=b64(JSON.stringify({alg:'ES256',kid:'k1'})),p=b64(JSON.stringify({iss:ISS,role:'authenticated',aud:'authenticated',sub:U,session_id:SID,exp:Math.floor(Date.now()/1000)+600}));
 const t=h+'.'+p+'.'+b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(h+'.'+p)));
 const dev=generateKeyPairSync('ec',{namedCurve:'P-256'}),spki=dev.publicKey.export({type:'spki',format:'der'}).toString('base64');
-const notes=[];let down=false;
+const notes=[];let down=false;let ownerAuth='';
 const fetcher=async(url,init)=>{const u=String(url);
  if(u.includes('/rpc/zz_device_')){const a=JSON.parse(init.body);if(down)return new Response('',{status:503});if(a.p_worker!==W)return new Response('',{status:403});
   if(u.endsWith('zz_device_get'))return new Response(a.p_session===SID&&a.p_user===U?JSON.stringify({spki,level:'hardware',kind:'android'}):'null');
   if(u.endsWith('zz_device_note')){notes.push(a.p_server+':'+a.p_state+':'+a.p_app);return new Response('',{status:204});}}
+ if(u.endsWith('/rpc/zz_editor_access'))return init.headers.Authorization===ownerAuth?new Response('{"allowed":true,"aal2":true}'):new Response('{}',{status:400});
  return new Response(JSON.stringify({keys:[{...jwk,alg:'ES256',kid:'k1'}]}));};
 const env=mode=>({ASSETS:{fetch:()=>new Response('file')},REQUIRE_SESSION:'true',DEVICE_SIG:mode,DEVICE_DB_KEY:W});
 const P='/series/'+'a'.repeat(64)+'.bin';
@@ -51,4 +52,6 @@ assert.equal((await handle(new Request('https://respaldo.zzanime.uk/channel.json
  assert.equal((await get(env('enforce'),{'X-ZZ-Sig':sig(P),Authorization:'Bearer '+otraCuenta})).status,401,'misma sesión con otra cuenta: su llave no existe');
  assert.equal((await get(env('enforce'),{'X-ZZ-Sig':sig(P)},P+'?a=1')).status,401,'consulta añadida');
  assert.equal((await get(env('enforce'),{'X-ZZ-Sig':sig(P+'?a=1')},P+'?a=1')).status!==401,true,'consulta firmada: pasa la firma');}
+// el dueño del editor (con autenticador) pasa sin firma; los demás no
+ownerAuth='Bearer '+t;assert.equal((await get(env('enforce'))).status,200,'dueño');ownerAuth='';assert.equal((await get(env('enforce'))).status,401,'no dueño');
 console.log('test_device_sig OK');

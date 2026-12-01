@@ -186,7 +186,8 @@ async function inner(request,env,fetcher,web=false){
  if(!web&&!versionAllows(request,await requiredVersions(fetcher,ISSUER.replace('/auth/v1',''),SUPABASE_KEY)))return deny(426,'update_app');
  // 01/12/2026 (Robin, mejora 1): firma del aparato de esta sesión (device_sig.mjs, igual que en el editor). DEVICE_SIG
  // count = solo apunta quién firma, quién certifica y quién no; enforce = rechaza. Nunca bloquea por una caída.
- if(user&&(await deviceCheck(request,env,{user,sid:info.sid,server:'enlaces',db:{url:ISSUER.replace('/auth/v1',''),key:SUPABASE_KEY},fetcher,web})).block)return deny(401,'device');
+ // 01/12 (Robin): el dueño del editor (con autenticador; su relevo de series y correcciones) no firma: pasa.
+ if(user&&(await deviceCheck(request,env,{user,sid:info.sid,server:'enlaces',db:{url:ISSUER.replace('/auth/v1',''),key:SUPABASE_KEY},fetcher,web})).block&&!await owner(request,fetcher))return deny(401,'device');
  // 17/11 (Robin, «enlace a enlace»): /opciones = the servers of one chapter WITHOUT addresses (no quota); /enlace = ONE
  // address, after the per-link counter (oneLinkAllows) and, when it asks, «soy humano» for that very link. Off by default.
  if(path==='/opciones'||path==='/enlace'){
