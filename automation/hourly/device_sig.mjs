@@ -10,6 +10,8 @@ export const WINDOW_S=600;
 const TTL=600000,NOTE_TTL=600000;
 let keys=new Map(),notes=new Map();
 export function resetDeviceSig(){keys=new Map();notes=new Map();}
+/** 02/12: tras registrar la llave de una sesión, esta instancia la vuelve a leer en la siguiente petición. */
+export function forgetKey(user,sid){keys.delete(user+'|'+sid);}
 export const sigMessage=(time,method,pathq,sid)=>'zz1\n'+time+'\n'+method+'\n'+pathq+'\n'+sid;
 const b64u=s=>{const t=s.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t+'==='.slice((t.length+3)%4)),c=>c.charCodeAt(0));};
 /** DER ECDSA signature → 64-byte r||s (P-256); 64 bytes are taken as already raw; null when malformed. */
@@ -28,7 +30,7 @@ async function rpc(db,fetcher,name,args){
 /** {key:CryptoKey, level, kind} | null (no key for this session) | undefined (could not be read). */
 async function keyFor(env,db,fetcher,user,sid,now,retry){
  const id=user+'|'+sid,hit=keys.get(id);
- if(hit&&now-hit.at<TTL&&!(retry&&hit.v===null&&now-hit.at>60000))return hit.v;
+ if(hit&&now-hit.at<TTL&&!(retry&&hit.v===null&&now-hit.at>5000))return hit.v; // 02/12: una sesión que firma y aún no se conocía se vuelve a mirar a los 5 s
  let v;try{const d=await rpc(db,fetcher,'zz_device_get',{p_worker:env.DEVICE_DB_KEY,p_session:sid,p_user:user});
   if(d&&typeof d.spki==='string'){const spki=b64u(d.spki);v={key:await crypto.subtle.importKey('spki',spki,{name:'ECDSA',namedCurve:'P-256'},false,['verify']),level:String(d.level||''),kind:String(d.kind||'')};}
   else v=null;}catch{return hit?hit.v:undefined;}
