@@ -1,6 +1,6 @@
 {
   "dependencies": {
     "playwright": "1.65.1",
-    "wrangler": "4.169.0"
+    "wrangler": "4.171.0"
   }
 }
