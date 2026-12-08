@@ -5,6 +5,7 @@
 import {quotaAllows,quotaReport,banSelf,quotaTally,linkAllows,oneLinkAllows,humanOk,QuotaUnavailable,hcaptchaVerify,hcaptchaMark,hcaptchaPassed,ownerCounter,netOf,resetOwnerConf} from './quota.mjs';
 import {requiredVersions,versionAllows} from './app_version.mjs';
 import {deviceCheck} from './device_sig.mjs';
+import {kindOf,note} from './vigia.mjs';
 export {Quota} from './quota.mjs';
 const ISSUER='https://zavtyglqhcfriqnnukqw.supabase.co/auth/v1',JWKS=ISSUER+'/.well-known/jwks.json';
 const PUBLIC=/^\/(?:(?:voe|extra|latino)\/)?channel(?:-v2)?\.json$/; // 23/11: channel-v2.json = same payload, new key
@@ -236,4 +237,15 @@ async function inner(request,env,fetcher,web=false){
  // 11/11 auditoría M-04: lo que necesita sesión nunca va a cachés compartidas.
  {const r=await env.ASSETS.fetch(request),h=new Headers(r.headers);h.set('Cache-Control','private, no-store');return new Response(r.body,{status:r.status,headers:h});}
 }
-export default {fetch:(request,env)=>handle(request,env)};
+// 09/12/2026 (Robin): after answering, suspicious refusals are written down in the editor's private register (vigia.mjs).
+// It never changes or delays the answer; without the VIGIA binding it does nothing.
+async function watch(request,env,response,fetcher){try{
+ const cloud=request.headers.get('X-ZZ-Cloud')||'',cloudBad=!!cloud&&!!env.CLOUD_KEY&&!same(cloud,env.CLOUD_KEY);
+ if(!env.VIGIA||!cloudBad&&![401,403,405,428,429].includes(response.status))return;
+ const copy=response.clone();let user='';if(request.headers.get('Authorization'))try{user=(await sessionInfo(request,fetcher)).sub;}catch{return;}
+ const kind=await kindOf(request,copy,{user,cloudBad});if(kind)await note(env.VIGIA,{kind,request,user,server:'enlaces'});
+}catch{}}
+export async function watched(request,env,ctx,fetcher=(...a)=>globalThis.fetch(...a)){
+ const response=await handle(request,env,fetcher),job=watch(request,env,response,fetcher);if(ctx?.waitUntil)ctx.waitUntil(job);return response;
+}
+export default {fetch:(request,env,ctx)=>watched(request,env,ctx)};
