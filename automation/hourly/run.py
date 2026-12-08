@@ -39,6 +39,20 @@ def voe_only_news(state,instant):
   if url not in state['episodes'] and 0<=age<=7*86400:out.append(url)
  return out
 def command(args,**kw):return subprocess.run(args,check=True,capture_output=True,text=True,encoding='utf-8',**kw).stdout
+# 8/12/2026 (Robin): one passing Cloudflare error failed the whole round (run 48159651531) and its reason was lost. The upload
+# is the same every time, so it is safe to repeat. This log is PUBLIC: only known codes and words are printed, never wrangler's text.
+DEPLOY_WAITS=(20,60)
+DEPLOY_WORDS=('ECONNRESET','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','fetch failed','timed out','Bad Gateway','Service Unavailable','Gateway Timeout','Internal Server Error','Too Many Requests','Authentication error','malformed response')
+def deploy_reason(error):
+ text=str(getattr(error,'stdout','') or '')+'\n'+str(getattr(error,'stderr','') or '')
+ return {'exit':getattr(error,'returncode',None),'codes':sorted(set(re.findall(r'\[code: ([0-9]{3,6})\]',text)))[:5],'words':[w for w in DEPLOY_WORDS if w.lower() in text.lower()]}
+def deploy_channel(args,run=None,pause=time.sleep,**kw):
+ for attempt in range(len(DEPLOY_WAITS)+1):
+  try:return (run or command)(args,**kw)
+  except subprocess.CalledProcessError as error:
+   print(json.dumps({'deployFailed':attempt+1,**deploy_reason(error)}),flush=True)
+   if attempt==len(DEPLOY_WAITS):raise
+   pause(DEPLOY_WAITS[attempt])
 def compile_java(runtime,modern=False):
  cp=os.pathsep.join(str(p) for p in (W/'lib').glob('*.jar'))
  command(['javac','-encoding','UTF-8','-cp',cp,'-d',str(runtime),*[str(p) for p in (W/('voe-java' if modern else 'java')).glob('*.java')],str(W/'CloudVerify.java'),*([str(W/'VoeOverlayAudit.java')] if modern else [])])
@@ -404,7 +418,7 @@ def run_collection(work):
    # 9/11: the cloud key is a Cloudflare SECRET (not a plain variable visible in the dashboard); file outside site/, never published.
    secrets=[]
    if os.environ.get('ZZ_CHANNEL_KEY'):put(tmp/'channel-secrets.json',raw({'CLOUD_KEY':os.environ['ZZ_CHANNEL_KEY']}));secrets=['--secrets-file',str(tmp/'channel-secrets.json')]
-   command(['node',str(cli),'deploy','--config',str(site/'wrangler.json'),*secrets],env=dict(os.environ,WRANGLER_SEND_METRICS='false'))
+   deploy_channel(['node',str(cli),'deploy','--config',str(site/'wrangler.json'),*secrets],env=dict(os.environ,WRANGLER_SEND_METRICS='false'))
    for verification_attempt in range(13):
     try:
      remote=json.loads(command(['java','-cp',cp,'tv.jkanime.web.CloudVerify',str(assets),str(tmp/'key.der'),str(tmp/('remote-cache-'+str(verification_attempt))),BASE,str(old)]))

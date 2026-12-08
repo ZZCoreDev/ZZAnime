@@ -53,4 +53,25 @@ class CloudTests(unittest.TestCase):
   self.assertEqual(index['feed']['episodes'][0]['number'],1)
  def test_old_news_not_presented_as_current(self):
   now,_,url,s,a=self.fixture();s['newsSeen']={url:(now-datetime.timedelta(days=8)).isoformat()};index,_=build(s,a,now);self.assertEqual(index['feed']['episodes'],[])
+class DeployRetry(unittest.TestCase):
+ def attempt(self,failures):
+  import run,subprocess,io,contextlib
+  calls=[];pauses=[];out=io.StringIO()
+  def fake(args,**kw):
+   calls.append((args,kw))
+   if len(calls)<=failures:raise subprocess.CalledProcessError(1,args,output='https://secreto.invalid/ token=abcdef0123456789abcdef',stderr='ERROR A request to the Cloudflare API (/accounts/3407d0/x) failed. Bad Gateway [code: 10013] clave-privada')
+   return 'ok'
+  with contextlib.redirect_stdout(out):
+   try:result=run.deploy_channel(['node','x','deploy'],run=fake,pause=pauses.append,env={'K':'V'})
+   except subprocess.CalledProcessError:result='error'
+  return result,calls,pauses,out.getvalue()
+ def test_first_try(self):
+  result,calls,pauses,out=self.attempt(0);self.assertEqual((result,len(calls),pauses,out),('ok',1,[],''))
+ def test_passing_error_is_retried(self):
+  result,calls,pauses,out=self.attempt(2);self.assertEqual((result,len(calls),pauses),('ok',3,[20,60]));self.assertTrue(all(c==(['node','x','deploy'],{'env':{'K':'V'}}) for c in calls))
+ def test_lasting_error_still_fails(self):
+  result,calls,pauses,out=self.attempt(9);self.assertEqual((result,len(calls),pauses),('error',3,[20,60]))
+ def test_public_log_carries_only_known_words(self):
+  out=self.attempt(1)[3];self.assertEqual(json.loads(out),{'deployFailed':1,'exit':1,'codes':['10013'],'words':['Bad Gateway']})
+  for secret in ('secreto','token','abcdef','clave','3407d0','http'):self.assertNotIn(secret,out)
 if __name__=='__main__':unittest.main()
