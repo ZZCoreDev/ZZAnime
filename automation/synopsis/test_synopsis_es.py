@@ -27,7 +27,7 @@ class SynopsisTests(unittest.TestCase):
   r=s.run(self.state,1,NOW,self.fetch,lambda t:'Here is the translation.')
   st=json.loads(self.state.read_text(encoding='utf-8'));self.assertEqual(r['failed'],1);self.assertEqual(st['failed'][self.map[0]['url']]['reason'],'rejected-empty')
   self.assertEqual(s.run(self.state,1,NOW,self.fetch,lambda t:ES_TEXT)['asked'],1)  # next one, not the same day
-  self.assertEqual(s.run(self.state,300,NOW+datetime.timedelta(days=1),self.fetch,lambda t:ES_TEXT)['asked'],len(self.map)-1)
+  self.assertEqual(s.run(self.state,len(self.map),NOW+datetime.timedelta(days=1),self.fetch,lambda t:ES_TEXT)['asked'],len(self.map)-1)
  def test_budget_stops_before_the_free_allowance(self):
   st={'budget':{'day':'2026-11-02','neurons':s.DAILY_BUDGET-0.01}};self.state.write_text(json.dumps(st))
   r=s.run(self.state,5,NOW,self.fetch,lambda t:ES_TEXT);self.assertTrue(r['stoppedByBudget']);self.assertEqual(r['translated'],0)
