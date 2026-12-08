@@ -1783,6 +1783,696 @@
    "anilistId": 7044,
    "title": "Zan Sayonara Zetsubou Sensei Bangaichi",
    "method": "saved_unique_alias_format_year_studio_plus_live_anilist_identity_and_image_hash"
+  },
+  {
+   "url": "https://jkanime.net/cardfight-vanguard-divinez-unmei-seisen-hen/",
+   "anilistId": 214536,
+   "title": "Cardfight!! Vanguard: Divinez Unmei Seisen-hen",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/ghost-meets-gal/",
+   "anilistId": 214703,
+   "title": "Ghost Meets Gal!",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/neko-to-ryuu/",
+   "anilistId": 186863,
+   "title": "Neko to Ryuu",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/isekai-no-sata-wa-shachiku-shidai-omoi-wo-hasemashita/",
+   "anilistId": 212563,
+   "title": "Isekai no Sata wa Shachiku Shidai: Omoi wo Hasemashita",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/isekai-quartet-3/",
+   "anilistId": 194447,
+   "title": "Isekai Quartet 3",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/sozai-saishuka-no-isekai-ryokouki/",
+   "anilistId": 187663,
+   "title": "Sozai Saishuka no Isekai Ryokouki",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/sakamoto-days-part-2/",
+   "anilistId": 184237,
+   "title": "Sakamoto Days Part 2",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/shirobuta-kizoku-desu-ga-zense-no-kioku-ga-haeta-node-hiyoko-na-otouto-sodatemasu/",
+   "anilistId": 179541,
+   "title": "Shirobuta Kizoku desu ga Zense no Kioku ga Haeta node Hiyoko na Otouto Sodatemasu",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/natsume-yuujinchou-shichi-nobashita-te-wa/",
+   "anilistId": 184762,
+   "title": "Natsume Yuujinchou Shichi: Nobashita Te wa",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/taigu-zhan-hun/",
+   "anilistId": 195878,
+   "title": "Taigu Zhan Hun",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/tamaranai-no-wa-koi-nano-ka/",
+   "anilistId": 187362,
+   "title": "Tamaranai no wa Koi nano ka",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/momentary-lily-tsuzuiteiku-kappou-kappou/",
+   "anilistId": 189160,
+   "title": "Momentary Lily: Tsuzuiteiku Kappou, Kappou!",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/cocoon-aru-natsu-no-shoujo-tachi-yori/",
+   "anilistId": 166527,
+   "title": "Cocoon: Aru Natsu no Shoujo-tachi yori",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/elf-san-wa-yaserarenai-specials/",
+   "anilistId": 179126,
+   "title": "Elf-san wa Yaserarenai. Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/one-piece-fan-letter/",
+   "anilistId": 182469,
+   "title": "One Piece Fan Letter",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/zongmen-li-chule-wo-dou-shi-wodi/",
+   "anilistId": 185727,
+   "title": "Zongmen Li Chule Wo Dou Shi Wodi",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/oomuro-ke-dear-friends/",
+   "anilistId": 174383,
+   "title": "Oomuro-ke: Dear Friends",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/jintian-de-wancan-jiushi-ni/",
+   "anilistId": 156097,
+   "title": "Jintian De Wancan Jiushi Ni",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/burn-the-witch-08/",
+   "anilistId": 169362,
+   "title": "Burn the Witch 0.8",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/temple-specials/",
+   "anilistId": 170661,
+   "title": "Temple Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/tensei-shitara-slime-datta-ken-coleus-no-yume/",
+   "anilistId": 161802,
+   "title": "Tensei shitara Slime Datta Ken: Coleus no Yume",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/huo-feng-liao-yuan/",
+   "anilistId": 114107,
+   "title": "Huo Feng Liao Yuan",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/mahoutsukai-no-yome-season-2/",
+   "anilistId": 154364,
+   "title": "Mahoutsukai no Yome Season 2",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/watashi-no-hashtag-ga-haenakute/",
+   "anilistId": 160836,
+   "title": "Watashi no Hashtag ga Haenakute.",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/cool-doji-danshi/",
+   "anilistId": 147885,
+   "title": "Cool Doji Danshi",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/yuusha-yamemasu-kenshuu-ryokou-wa-mokuteki-wo-miushinau-na/",
+   "anilistId": 151126,
+   "title": "Yuusha, Yamemasu: Kenshuu Ryokou wa Mokuteki wo Miushinau na",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kobayashi-san-chi-no-maidragon-s-nippon-no-omotenashi-attend-wa-dragon-desu/",
+   "anilistId": 136436,
+   "title": "Kobayashi-san Chi no Maidragon S: Nippon no Omotenashi - Attend wa Dragon Desu",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/getsuyoubi-no-tawawa-2-special/",
+   "anilistId": 139466,
+   "title": "Getsuyoubi no Tawawa 2 Special",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/tian-guan-cifu-special/",
+   "anilistId": 126356,
+   "title": "Tian Guan Cifu Special",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/wu-liuqi-xuanwu-guo-pian/",
+   "anilistId": 127595,
+   "title": "Wu Liuqi: Xuanwu Guo Pian",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/dogeza-de-tanondemita/",
+   "anilistId": 122137,
+   "title": "Dogeza de Tanondemita",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/guraburu/",
+   "anilistId": 117086,
+   "title": "Guraburu!",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/quanzhi-gaoshou-2/",
+   "anilistId": 102997,
+   "title": "Quanzhi Gaoshou 2",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/rebirth/",
+   "anilistId": 113469,
+   "title": "Rebirth",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/arifureta-shokugyou-de-sekai-saikyou-specials/",
+   "anilistId": 111729,
+   "title": "Arifureta Shokugyou de Sekai Saikyou Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/sora-no-method-mou-hitotsu-no-negai/",
+   "anilistId": 112455,
+   "title": "Sora no Method: Mou Hitotsu no Negai",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/fatekaleid-liner-prismaillya-prismaphantasm/",
+   "anilistId": 100269,
+   "title": "Fate/kaleid liner Prisma☆Illya: Prisma☆Phantasm",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/isekai-quartet/",
+   "anilistId": 104454,
+   "title": "Isekai Quartet",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/mini-toji/",
+   "anilistId": 105387,
+   "title": "Mini Toji",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/cike-wu-liuqi-fanwai/",
+   "anilistId": 107913,
+   "title": "Cike Wu Liuqi Fanwai",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/relife-kanketsu-hen/",
+   "anilistId": 98635,
+   "title": "ReLIFE: Kanketsu-hen",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/shinya-tensai-bakabon/",
+   "anilistId": 101580,
+   "title": "Shinya! Tensai Bakabon",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/minami-kamakura-koukou-joshi-jitensha-bu-kita-yo-taiwan/",
+   "anilistId": 98997,
+   "title": "Minami Kamakura Koukou Joshi Jitensha-bu: Kita yo, Taiwan!",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/teekyuu-8/",
+   "anilistId": 21896,
+   "title": "Teekyuu 8",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/haikyuu-vs-akaten/",
+   "anilistId": 21348,
+   "title": "Haikyuu!!: vs. Akaten",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/the-idolmster-cinderella-girls-anytime-anywhere-with-cinderella/",
+   "anilistId": 21564,
+   "title": "The iDOLM@STER Cinderella Girls: Anytime, Anywhere with Cinderella.",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/okusama-ga-seitokaichou-ova/",
+   "anilistId": 21490,
+   "title": "Okusama ga Seitokaichou! OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/teekyuu-7/",
+   "anilistId": 21513,
+   "title": "Teekyuu 7",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/strike-the-blood-valkyria-no-oukoku-hen/",
+   "anilistId": 21098,
+   "title": "Strike the Blood: Valkyria no Oukoku-hen",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/overlord-specials/",
+   "anilistId": 21305,
+   "title": "Overlord: Ple Ple Pleiades",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/ushinawareta-mirai-wo-motomete-ova/",
+   "anilistId": 21405,
+   "title": "Ushinawareta Mirai wo Motomete: Ushinawareta Natsuyasumi wo Motomete",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/sora-no-method-aru-shoujo-no-kyuujitsu/",
+   "anilistId": 21276,
+   "title": "Sora no Method: Aru Shoujo no Kyuujitsu★",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/danchigai/",
+   "anilistId": 21059,
+   "title": "Danchigai",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/teekyuu-5/",
+   "anilistId": 21136,
+   "title": "Teekyuu 5",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/sousei-no-aquarion-evol/",
+   "anilistId": 21119,
+   "title": "Sousei no Aquarion Evol",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/gatchaman-crowds-insight-inbound/",
+   "anilistId": 21252,
+   "title": "Gatchaman Crowds Insight: Inbound",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/haiyore-nyaruko-san-f/",
+   "anilistId": 20824,
+   "title": "Haiyore! Nyaruko-san F",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/robot-girls-z-plus/",
+   "anilistId": 20998,
+   "title": "Robot Girls Z Plus",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/shigatsu-wa-kimi-no-uso-ova/",
+   "anilistId": 21039,
+   "title": "Shigatsu wa Kimi no Uso: Moments",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/urawa-no-usagi-chan/",
+   "anilistId": 20949,
+   "title": "Urawa no Usagi-chan",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/takamiya-nasuno-desu-teekyuu-spin-off/",
+   "anilistId": 21079,
+   "title": "Takamiya Nasuno Desu!: Teekyuu Spin-off",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/bokura-wa-minna-kawaisou-hajimete-no/",
+   "anilistId": 20780,
+   "title": "Bokura wa Minna Kawaisou: Hajimete no",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/hyakka-ryouran-samurai-after/",
+   "anilistId": 20823,
+   "title": "Hyakka Ryouran: Samurai After",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kono-danshi-sekika-ni-nayandemasu/",
+   "anilistId": 20781,
+   "title": "Kono Danshi, Sekika ni Nayandemasu.",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kanojo-ga-flag-wo-oraretara-ova/",
+   "anilistId": 20731,
+   "title": "Kanojo ga Flag wo Oraretara OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/diamond-no-ace-ova/",
+   "anilistId": 20861,
+   "title": "Diamond no Ace OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kuroshitsuji-book-of-murder/",
+   "anilistId": 20670,
+   "title": "Kuroshitsuji: Book of Murder",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/toukiden-kiwami/",
+   "anilistId": 20898,
+   "title": "Toukiden Kiwami",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/d-frag-ova/",
+   "anilistId": 20856,
+   "title": "D-Frag! OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/space-dandy-picture-drama/",
+   "anilistId": 20893,
+   "title": "Space☆Dandy Picture Drama",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/mobile-suit-gundam-san/",
+   "anilistId": 20756,
+   "title": "Mobile Suit Gundam-san",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/blade-soul-specials/",
+   "anilistId": 20836,
+   "title": "Blade & Soul Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kuroko-no-basket-mou-ikkai-yarimasen-ka/",
+   "anilistId": 20603,
+   "title": "Kuroko no Basket: Mou Ikkai Yarimasen ka",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/tonari-no-seki-kun-specials/",
+   "anilistId": 20738,
+   "title": "Tonari no Seki-kun Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/keroro-2014/",
+   "anilistId": 20543,
+   "title": "Keroro",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/hetalia-the-beautiful-world-extra-disc/",
+   "anilistId": 102036,
+   "title": "Hetalia: The Beautiful World Extra Disc",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/minna-atsumare-falcom-gakuen/",
+   "anilistId": 20538,
+   "title": "Minna Atsumare! Falcom Gakuen",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/is-infinite-stratos-2-hitonatsu-no-omoide/",
+   "anilistId": 20045,
+   "title": "IS: Infinite Stratos 2 - Hitonatsu no Omoide",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/recorder-to-randoseru-mi-special/",
+   "anilistId": 20828,
+   "title": "Recorder to Randoseru Mi☆ Special",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/suisei-no-gargantia-ova/",
+   "anilistId": 19211,
+   "title": "Suisei no Gargantia OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kimi-no-iru-machi-tv/",
+   "anilistId": 17741,
+   "title": "Kimi no Iru Machi",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/teekyuu-2/",
+   "anilistId": 18121,
+   "title": "Teekyuu 2",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/seitokai-no-shukujitsu/",
+   "anilistId": 15963,
+   "title": "Seitokai no Shukujitsu",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/papa-no-iukoto-wo-kikinasai-ova/",
+   "anilistId": 17875,
+   "title": "Papa no Iukoto wo Kikinasai! OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/ro-kyu-bu-tomoka-no-ichigo-sundae/",
+   "anilistId": 15807,
+   "title": "Ro-Kyu-Bu!: Tomoka no Ichigo Sundae",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/puchitto-gargantia/",
+   "anilistId": 18413,
+   "title": "Puchitto Gargantia",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/asako-get-you/",
+   "anilistId": 16319,
+   "title": "Asako Get You!!",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/akb0048-next-stage/",
+   "anilistId": 14941,
+   "title": "AKB0048 Next Stage",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/girls-und-panzer-specials/",
+   "anilistId": 14131,
+   "title": "Girls und Panzer",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/junjou-romantica-ova/",
+   "anilistId": 13767,
+   "title": "Junjou Romantica OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/acchi-kocchi-placeprincess/",
+   "anilistId": 16273,
+   "title": "Acchi Kocchi: Place=Princess",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kono-danshi-ningyo-hiroimashita/",
+   "anilistId": 15439,
+   "title": "Kono Danshi, Ningyo Hiroimashita.",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/highschool-dxd-ova/",
+   "anilistId": 12729,
+   "title": "Highschool DxD OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/shinryaku-ika-musume-ova/",
+   "anilistId": 13267,
+   "title": "Shinryaku!! Ika Musume OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/papa-no-iukoto-wo-kikinasai-pokkapoka/",
+   "anilistId": 12673,
+   "title": "Papa no Iukoto wo Kikinasai!: Pokkapoka",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/queens-blade-rebellion-vs-hagure-yuusha-no-estetica/",
+   "anilistId": 14663,
+   "title": "Queen's Blade Rebellion vs. Hagure Yuusha no Estetica",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/c3-special/",
+   "anilistId": 12505,
+   "title": "C³ Special",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/highschool-dxd-specials/",
+   "anilistId": 13357,
+   "title": "Highschool DxD Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kimi-no-iru-machi/",
+   "anilistId": 17741,
+   "title": "Kimi no Iru Machi",
+   "method": "exact_title_format"
+  },
+  {
+   "url": "https://jkanime.net/historys-strongest-disciple-kenichi-ova/",
+   "anilistId": 11813,
+   "title": "Shijou Saikyou no Deshi Kenichi OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/maken-ki-ova/",
+   "anilistId": 11209,
+   "title": "Maken-Ki! OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/toradora-bentou-no-gokui/",
+   "anilistId": 11553,
+   "title": "Toradora!: Bentou no Gokui",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/is-infinite-stratos-encore-koi-ni-kogareru-sextet/",
+   "anilistId": 10794,
+   "title": "IS: Infinite Stratos Encore - Koi ni Kogareru Sextet",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/ao-no-exorcist-kuro-no-iede/",
+   "anilistId": 11266,
+   "title": "Ao no Exorcist: Kuro no Iede",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/tantei-opera-milky-holmes-summer-special/",
+   "anilistId": 10923,
+   "title": "Tantei Opera Milky Holmes: Summer Special",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/fairy-tail-ova/",
+   "anilistId": 9982,
+   "title": "Fairy Tail OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/hetalia-world-series-extra-episodes/",
+   "anilistId": 10497,
+   "title": "Hetalia World Series Extra Episodes",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/sora-no-otoshimono-ova/",
+   "anilistId": 7858,
+   "title": "Sora no Otoshimono OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/11eyes-ova/",
+   "anilistId": 7739,
+   "title": "11eyes OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/hatsukoi-limited-gentei-shoujo/",
+   "anilistId": 6882,
+   "title": "Hatsukoi Limited: Gentei Shoujo",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/utawarerumono-ova/",
+   "anilistId": 3593,
+   "title": "Utawarerumono OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/kaibutsu-oujo-konsui-oujo/",
+   "anilistId": 4082,
+   "title": "Kaibutsu Oujo: Konsui Oujo",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/sousei-no-aquarion-ova/",
+   "anilistId": 2170,
+   "title": "Sousei no Aquarion OVA",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/mai-hime-specials/",
+   "anilistId": 673,
+   "title": "Mai-HiME Specials",
+   "method": "exact_title_year_format"
+  },
+  {
+   "url": "https://jkanime.net/btx-neo/",
+   "anilistId": 1736,
+   "title": "B'tX Neo",
+   "method": "exact_title_year_format"
   }
  ]
 }
