@@ -1,0 +1,30 @@
+name: Guardián
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: zzanime-guardian
+  cancel-in-progress: false
+jobs:
+  look:
+    permissions:
+      contents: read
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: node automation/guardian/test_guardian.mjs
+      - name: Revisión
+        env:
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          export APKSIGNER
+          node automation/guardian/guardian.mjs
