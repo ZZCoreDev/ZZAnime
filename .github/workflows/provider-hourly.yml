@@ -96,6 +96,7 @@ jobs:
           node --no-warnings test_owner_admin.mjs
           python3 test_new_series.py
           python3 test_discord_feed.py
+          python3 test_web_push_feed.py
           node --no-warnings ../help-worker/test_help_worker.mjs
           node --no-warnings ../help-worker/test_signal_security.mjs
       - name: Prueba aislada con lector real de la app
@@ -161,6 +162,16 @@ jobs:
           # 30/11 (Robin): series nuevas del editor; misma llave de solo lectura que «Enlaces de tus fichas». Nunca se imprime.
           ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
         run: python3 discord_feed.py
+      - name: Avisar en la web (Mi lista) de los capítulos nuevos ya publicados
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          # 10/12 (Robin): el editor cifra y manda los avisos; misma llave de la nube. Nunca se imprime.
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+        run: python3 web_push_feed.py
       - name: Guardar avances y reintentos sin repetir capítulos
         if: always() && inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         working-directory: data
