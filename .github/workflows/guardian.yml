@@ -20,7 +20,9 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Pruebas sin red
-        run: node automation/guardian/test_guardian.mjs
+        run: |
+          node automation/guardian/test_guardian.mjs
+          node automation/guardian/test_copias.mjs
       - name: Revisión
         env:
           ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}

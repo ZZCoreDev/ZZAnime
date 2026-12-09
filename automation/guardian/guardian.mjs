@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {lookCopies} from './copias.mjs';
 export const WEB='https://zzanime.uk',APPS='https://github.com/ZZCoreDev/ZZAnime/releases/download/v1.0/',EDITOR='https://zzanime-editor.zzcoredev.workers.dev';
 export const CERT='71eabff504d6da93e1ab47ff83b6cc38bb002cdad6bc8a0ab93bc6fbbe40fd72';
 const sha=x=>createHash('sha256').update(x).digest('hex'),AGENT='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
@@ -40,7 +41,8 @@ async function main(){
  const certs=file=>{const f=join(dir,'app.apk');writeFileSync(f,file);return execFileSync(signer,['verify','--print-certs',f],{encoding:'utf8',timeout:120000,stdio:['ignore','pipe','ignore']});};
  execFileSync(signer,['--version'],{stdio:'ignore'}); // without the tool nothing can be said about the apps: stop here
  const problems=await surely(()=>look(fetch,pem,certs),()=>new Promise(r=>setTimeout(r,90000)));
- const key=process.env.ZZ_EDITOR_CLOUD_KEY||'';const r=await fetch(EDITOR+'/api/cloud/guardian',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'ZZAnime-nube (guardian)','X-ZZ-Cloud':key},body:JSON.stringify({schema:1,problems}),redirect:'error',signal:AbortSignal.timeout(20000)});
+ const copias=await lookCopies(fetch); // 10/12: webs con nombre parecido (el editor solo avisa de las nuevas)
+ const key=process.env.ZZ_EDITOR_CLOUD_KEY||'';const r=await fetch(EDITOR+'/api/cloud/guardian',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'ZZAnime-nube (guardian)','X-ZZ-Cloud':key},body:JSON.stringify({schema:1,problems,copias}),redirect:'error',signal:AbortSignal.timeout(20000)});
  if(r.status!==200)throw Error('el editor no ha recogido el informe ('+r.status+')');console.log('Revisión terminada y entregada.');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('Revisión sin terminar: '+e.message);process.exit(1);});
