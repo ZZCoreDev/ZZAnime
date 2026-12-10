@@ -125,12 +125,15 @@ export class Quota{
    const recent=this.sql.exec('select '+unit+' c from lseen where day=? and user=? and at>?',day,key,now-600000).toArray()[0].c;
    const sameCh=ch&&lchap>0?this.sql.exec('select count(*) c from lseen where day=? and user=? and series=? and ch=?',day,key,series,ch).toArray()[0].c:0;
    const full=this.sql.exec('select count(*) c from lfull where day=? and user=?',day,key).toArray()[0].c;
-   const needs=!(sameCh>=1&&sameCh<lchap)&&(lsoft>0&&chapters>=lsoft||recent>=lburst||full>=lfull||netNew&&netDistinct>=lipsoft);
+   // 10/12 revisión: the copy signals (nearly whole series, many links from one network) are never relaxed by the same
+   // chapter nor by the grace after a check: there every new link keeps asking, as on 17/11.
+   const strict=full>=lfull||netNew&&netDistinct>=lipsoft;
+   const needs=strict||!(sameCh>=1&&sameCh<lchap)&&(lsoft>0&&chapters>=lsoft||recent>=lburst);
    let passed=false;const hc=u.searchParams.get('hc')||'';
    const lgrace=val('lgrace',10);
    if(needs&&NONCE.test(hc)&&this.sql.exec('select 1 from challenges where nonce=? and user=? and item=? and until>?',hc,key,item,now).toArray().length){this.sql.exec('delete from challenges where nonce=?',hc);passed=true;
-    if(lgrace>0)this.sql.exec('insert into lgrace(user,until,left) values(?,?,?) on conflict(user) do update set until=excluded.until,left=excluded.left',key,now+LGRACE_MS,lgrace);}
-   else if(needs&&lgrace>0&&this.sql.exec('select 1 from lgrace where user=? and until>? and left>0',key,now).toArray().length){this.sql.exec('update lgrace set left=left-1 where user=?',key);passed=true;}
+    if(lgrace>0&&!strict)this.sql.exec('insert into lgrace(user,until,left) values(?,?,?) on conflict(user) do update set until=excluded.until,left=excluded.left',key,now+LGRACE_MS,lgrace);}
+   else if(needs&&!strict&&lgrace>0&&this.sql.exec('select 1 from lgrace where user=? and until>? and left>0',key,now).toArray().length){this.sql.exec('update lgrace set left=left-1 where user=?',key);passed=true;}
    if(needs&&!passed){
     this.sql.exec('delete from challenges where user=? and nonce not in (select nonce from challenges where user=? order by until desc limit 4)',key,key);
     const nonce=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');

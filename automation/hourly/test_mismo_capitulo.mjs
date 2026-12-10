@@ -67,4 +67,16 @@ const one=(tk,n,c,v,opts)=>call(tk,'/enlace'+q({p:'',s:sha(series(n)),e:series(n
  assert.deepEqual(got,{lsoft:80,lburst:25,lfull:6,lcover:85,lmin:10,lipsoft:900});
  d.prepare("update settings set value=9 where name='lburst'").run();new Quota({storage:{sql}});
  assert.equal(d.prepare("select value from settings where name='lburst'").get().value,9,'no se repite');}
+// F) 10/12 revisión: past the copy signal (nearly whole series), the same chapter and the grace do NOT relax anything
+{env.QUOTA=quota();await setting({lfull:1,lmin:2,lcover:50,lgrace:10});const t=await user('copion');
+ for(const c of [1,2])for(const v of [0,1,2])assert.equal((await one(t,6,c,v)).status,200,'preparación '+c+v);
+ let r=await one(t,6,3,0);assert.equal(r.status,428,'serie casi entera: pide');cdata=(await r.json()).challenge;
+ assert.equal((await one(t,6,3,0,{human:true})).status,200,'su casilla abre ese');
+ assert.equal((await one(t,6,3,1)).status,428,'mismo capítulo: sigue pidiendo');
+ assert.equal((await one(t,7,1,0)).status,428,'sin gracia para el copión');}
+// G) many accounts behind one connection: the network signal also ignores the same chapter
+{env.QUOTA=quota();await setting({lipsoft:3});const a=await user('red-a'),b=await user('red-b');
+ for(const v of [0,1,2])assert.equal((await one(a,7,1,v,{ip:'192.0.2.90'})).status,200);
+ assert.equal((await one(b,8,1,0,{ip:'192.0.2.90'})).status,428,'red llena');
+ assert.equal((await one(a,7,1,0,{ip:'192.0.2.90'})).status,200,'reabrir sigue libre');}
 console.log('test_mismo_capitulo ok');
