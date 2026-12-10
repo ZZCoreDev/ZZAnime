@@ -83,6 +83,7 @@ jobs:
           python3 test_history_prefix.py
           python3 test_news_watchdog.py
           python3 test_import_recovered.py
+          python3 test_otras_semanal.py
           python3 test_archive_coverage.py
           node test_identities.cjs
           node test_flv_tokens.cjs
@@ -101,6 +102,17 @@ jobs:
           python3 test_extra_channel.py
           node --no-warnings ../help-worker/test_help_worker.mjs
           node --no-warnings ../help-worker/test_signal_security.mjs
+      # 10/12/2026 (Robin «si preparalo»): una vez al día busca en animeav1/tioanime los capítulos que siguen sin vídeo
+      # (mismo título y año, 1 consulta cada 2 s, para ante 403/429/503). Solo guarda en el estado lo que la app aprueba;
+      # la renovación de abajo lo publica con todo lo demás. Sin llaves: si falla, la renovación sigue igual.
+      - name: Buscar en otras webs los capítulos sin vídeo (una vez al día)
+        if: ${{ github.event_name == 'schedule' }}
+        continue-on-error: true
+        timeout-minutes: 6
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+        run: python3 otras_semanal.py --max-series 4
       - name: Renovar y publicar por el canal firmado existente
         working-directory: code/automation/hourly
         env:
