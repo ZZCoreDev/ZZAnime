@@ -92,6 +92,7 @@ jobs:
           node --no-warnings test_identidad_serie.mjs
           node --no-warnings test_hcaptcha.mjs
           node --no-warnings test_enlace_a_enlace.mjs
+          node --no-warnings test_mismo_capitulo.mjs
           node --no-warnings test_tope_conexion.mjs
           node --no-warnings test_owner_admin.mjs
           python3 test_new_series.py

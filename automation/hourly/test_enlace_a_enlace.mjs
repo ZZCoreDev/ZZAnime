@@ -61,7 +61,7 @@ assert.equal(db.prepare('select count(*) c from lseen').get().c,0,'nothing count
 // 4) a normal viewer: one server per chapter, never asked
 {const r=await one(tk,1,1,0);assert.equal(r.status,200);const x=await r.json();assert.equal(x.url,link(1,1,0));assert.equal(r.headers.get('Cache-Control'),'private, no-store');}
 for(const c of [2,3,4])assert.equal((await one(tk,1,c,0)).status,200,'normal viewing');
-await setting({lburst:1000,lsoft:1000}); // only the 4-series rule here
+await setting({lburst:1000,lsoft:1000,lmin:8,lcover:75,lfull:4,lgrace:0,lchap:0}); // only the 4-series rule here (10/12: with the 17/11 values; grace and same-chapter tested in test_mismo_capitulo)
 // 5) a thief: nearly all (≥75 %, ≥8) of the servers of 4 series ...
 for(const n of [1,2,3,4])for(const c of [1,2,3])for(const v of [0,1,2]){const r=await one(tk,n,c,v);if(r.status!==200)assert.fail('setup '+n+c+v+' '+r.status);}
 assert.equal(db.prepare("select count(*) c from lfull where user='u:robin-ataque'").get().c,4,'4 series nearly fully opened');
@@ -86,7 +86,8 @@ assert.equal((await call(null,'/enlace'+q({p:'',s:sha(series(7)),e:series(7)+'1/
  assert.equal((await handle(ownerReq,env,ownerNet)).status,200,'owner not asked');}
 env.QUOTA=quota();
 // 7) bursts: 15 new servers in 10 minutes ask the check, even in one series
-{const b=await user('rafaga');let asked=false;for(const n of [1,2])for(const c of [1,2,3,4])for(const v of [0,1,2]){const x=await one(b,n,c,v,{ip:'198.51.100.'+(n*10+c)});if(x.status===428){asked=true;break;}}assert.ok(asked,'burst asks');}
+// 10/12/2026: the burst counts CHAPTERS, not servers (8 chapters with 3 servers each here), so the limit is lowered to 6
+{await setting({lburst:6});const b=await user('rafaga');let asked=false;for(const n of [1,2])for(const c of [1,2,3,4])for(const v of [0,1,2]){const x=await one(b,n,c,v,{ip:'198.51.100.'+(n*10+c)});if(x.status===428){asked=true;break;}}assert.ok(asked,'burst asks');}
 // 8) many accounts behind one connection: the network cap stops them
 {env.QUOTA=quota();await setting({lipcap:20});
  let blocked=false;for(let a=0;a<6&&!blocked;a++){const t=await user('granja-'+a);for(const c of [1,2,3,4]){const x=await one(t,8,c,a%3,{ip:'192.0.2.50'});if(x.status===429){blocked=true;break;}}

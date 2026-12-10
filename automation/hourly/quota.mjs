@@ -10,7 +10,7 @@
 // Counts live in memory and are saved every 10 requests (Workers Free write budget); a restart can lose a few.
 // Any failure lets the request through: a counting problem must never leave the app without links.
 const ITEM=/^[A-Za-z0-9._:\/-]{1,200}$/;
-const NONCE=/^[a-f0-9]{32}$/,HUMAN_WINDOW=30*60000,HCAPTCHA_WINDOW=10*60000;
+const NONCE=/^[a-f0-9]{32}$/,LGRACE_MS=15*60000,HUMAN_WINDOW=30*60000,HCAPTCHA_WINDOW=10*60000;
 // 12/11 (Robin, más estricta): a series opened in the last SEEN_DAYS days reopens free and is not counted again (its
 // links were already given to that account); before, only the same day.
 const SEEN_DAYS=30;
@@ -45,9 +45,23 @@ export class Quota{
   // series whose links one account has nearly all opened today. One-link challenges reuse «challenges» (item = the link).
   this.sql.exec('create table if not exists lseen(day text not null,user text not null,item text not null,series text not null,at integer not null,primary key(day,user,item))');
   this.sql.exec('create index if not exists lseen_user_item on lseen(user,item,day)');
+  // 10/12/2026 (Robin/Xero): chapter of each opened link, so trying servers of ONE chapter does not ask «soy humano».
+  try{this.sql.exec('alter table lseen add column ch text');}catch{}
   this.sql.exec('create index if not exists lseen_user_series on lseen(day,user,series)');
   this.sql.exec('create table if not exists lfull(day text not null,user text not null,series text not null,primary key(day,user,series))');
   this.sql.exec('create table if not exists ltries(day text not null,user text not null,n integer not null,primary key(day,user))');
+  // 10/12/2026 (Xero/Robin): after passing «soy humano» on a link, the next lgrace new links in LGRACE_MS open without asking again.
+  this.sql.exec('create table if not exists lgrace(user text primary key,until integer not null,left integer not null)');
+  // 10/12/2026 (Robin: «tenemos el límite muy bajo, cámbialo tú mismo»; queja de Xero: con varios servidores caídos «soy humano»
+  // sale demasiadas veces). One-time raise, applied once per counter: only makes the check LESS frequent, never lowers a value the
+  // owner set higher, and leaves a switched-off rule (lsoft 0) off. The owner can change any of them again from the editor.
+  this.sql.exec('create table if not exists once(name text primary key,at integer not null)');
+  if(!this.sql.exec("select 1 from once where name='limites-20261210'").toArray().length){
+   const now=Date.now(),raise={lsoft:80,lburst:25,lfull:6,lcover:85,lmin:10,lipsoft:400};
+   for(const [name,v] of Object.entries(raise)){const row=this.sql.exec('select value from settings where name=?',name).toArray()[0];
+    if(!row||row.value>=v||name==='lsoft'&&row.value===0)continue; // no row: the new default below applies
+    this.sql.exec('insert into settings(name,value,at) values(?,?,?) on conflict(name) do update set value=excluded.value,at=excluded.at',name,v,now);}
+   this.sql.exec("insert into once(name,at) values('limites-20261210',?)",now);}
   this.mem=new Map();this.day='';this.conf=null;}
  settings(){if(!this.conf){this.conf={};for(const r of this.sql.exec('select name,value from settings').toArray())this.conf[r.name]=r.value;}return this.conf;}
  save(day,key,n){this.sql.exec('insert into q(day,user,n) values(?,?,?) on conflict(day,user) do update set n=max(n,excluded.n)',day,key,n);}
@@ -57,7 +71,7 @@ export class Quota{
   if(day!==this.day){this.flush();this.mem.clear();this.day=day;
    this.sql.exec('delete from q where day<?',new Date(now-14*86400000).toISOString().slice(0,10));this.sql.exec('delete from marks where until<?',now);
    this.sql.exec('delete from seen where day<?',new Date(now-SEEN_DAYS*86400000).toISOString().slice(0,10));this.sql.exec('delete from tries where day<?',new Date(now-14*86400000).toISOString().slice(0,10));
-   this.sql.exec('delete from challenges where until<?',now);this.sql.exec('delete from humanok where until<?',now);this.sql.exec('delete from hpass where until<?',now);
+   this.sql.exec('delete from challenges where until<?',now);this.sql.exec('delete from humanok where until<?',now);this.sql.exec('delete from hpass where until<?',now);this.sql.exec('delete from lgrace where until<?',now);
    this.sql.exec('delete from lseen where day<?',new Date(now-SEEN_DAYS*86400000).toISOString().slice(0,10));this.sql.exec('delete from lfull where day<?',day);this.sql.exec('delete from ltries where day<?',day);}
   const key=u.searchParams.get('k')||'';
   // 13/11: hCaptcha solved for a challenge (written only after api.hcaptcha.com confirmed it) and its check.
@@ -92,8 +106,8 @@ export class Quota{
    const net=u.searchParams.get('ip')||'',netKey='n:'+net,hasNet=NETKEY.test(net);
    if(hasNet&&this.sql.exec("select 1 from marks where key=? and kind='ban' and until>?",netKey,now).toArray().length)return Response.json({banned:true,net:true});
    if(this.sql.exec('select 1 from lseen where user=? and item=? and day>=?',key,item,new Date(now-SEEN_DAYS*86400000).toISOString().slice(0,10)).toArray().length)return Response.json({ok:true,seen:true});
-   const S=this.settings(),fresh=u.searchParams.get('new')==='1',val=(name,d)=>S[name]??d;
-   const lsoft=val('lsoft',40),lburst=val('lburst',15),lcover=val('lcover',75),lmin=val('lmin',8),lfull=val('lfull',4),lcap=fresh?val('lnewcap',150):val('lcap',400),lipcap=val('lipcap',1500),lipsoft=val('lipsoft',300);
+   const S=this.settings(),fresh=u.searchParams.get('new')==='1',val=(name,d)=>S[name]??d,ch=/^[0-9]{1,5}$/.test(u.searchParams.get('c')||'')?u.searchParams.get('c'):'',lchap=val('lchap',12);
+   const lsoft=val('lsoft',80),lburst=val('lburst',25),lcover=val('lcover',85),lmin=val('lmin',10),lfull=val('lfull',6),lcap=fresh?val('lnewcap',150):val('lcap',400),lipcap=val('lipcap',1500),lipsoft=val('lipsoft',400);
    const tries=(this.sql.exec('select n from ltries where day=? and user=?',day,key).toArray()[0]?.n||0)+1;
    this.sql.exec('insert into ltries(day,user,n) values(?,?,?) on conflict(day,user) do update set n=excluded.n',day,key,tries);
    if(tries>lcap*5)return Response.json({over:true,tries}); // hammering past the cap: refused without more work
@@ -104,17 +118,25 @@ export class Quota{
    if(netNew&&netDistinct>=lipcap)return Response.json({over:true,net:true});
    const distinct=this.sql.exec('select count(*) c from lseen where day=? and user=?',day,key).toArray()[0].c;
    if(distinct>=lcap)return Response.json({over:true,distinct});
-   const recent=this.sql.exec('select count(*) c from lseen where day=? and user=? and at>?',day,key,now-600000).toArray()[0].c;
+   // 10/12/2026: the soft rules count CHAPTERS (a link without chapter counts alone); the caps above still count every link.
+   // A new server of a chapter this account already opened today asks nothing, up to lchap links of that chapter.
+   const unit=lchap>0?"count(distinct case when ch is null or ch='' then item else series||':'||ch end)":"count(*)"; // lchap 0: every server counts, as on 17/11
+   const chapters=this.sql.exec('select '+unit+' c from lseen where day=? and user=?',day,key).toArray()[0].c;
+   const recent=this.sql.exec('select '+unit+' c from lseen where day=? and user=? and at>?',day,key,now-600000).toArray()[0].c;
+   const sameCh=ch&&lchap>0?this.sql.exec('select count(*) c from lseen where day=? and user=? and series=? and ch=?',day,key,series,ch).toArray()[0].c:0;
    const full=this.sql.exec('select count(*) c from lfull where day=? and user=?',day,key).toArray()[0].c;
-   const needs=lsoft>0&&distinct>=lsoft||recent>=lburst||full>=lfull||netNew&&netDistinct>=lipsoft;
+   const needs=!(sameCh>=1&&sameCh<lchap)&&(lsoft>0&&chapters>=lsoft||recent>=lburst||full>=lfull||netNew&&netDistinct>=lipsoft);
    let passed=false;const hc=u.searchParams.get('hc')||'';
-   if(needs&&NONCE.test(hc)&&this.sql.exec('select 1 from challenges where nonce=? and user=? and item=? and until>?',hc,key,item,now).toArray().length){this.sql.exec('delete from challenges where nonce=?',hc);passed=true;}
+   const lgrace=val('lgrace',10);
+   if(needs&&NONCE.test(hc)&&this.sql.exec('select 1 from challenges where nonce=? and user=? and item=? and until>?',hc,key,item,now).toArray().length){this.sql.exec('delete from challenges where nonce=?',hc);passed=true;
+    if(lgrace>0)this.sql.exec('insert into lgrace(user,until,left) values(?,?,?) on conflict(user) do update set until=excluded.until,left=excluded.left',key,now+LGRACE_MS,lgrace);}
+   else if(needs&&lgrace>0&&this.sql.exec('select 1 from lgrace where user=? and until>? and left>0',key,now).toArray().length){this.sql.exec('update lgrace set left=left-1 where user=?',key);passed=true;}
    if(needs&&!passed){
     this.sql.exec('delete from challenges where user=? and nonce not in (select nonce from challenges where user=? order by until desc limit 4)',key,key);
     const nonce=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
     this.sql.exec('insert into challenges(nonce,user,item,until) values(?,?,?,?)',nonce,key,item,now+600000);
     return Response.json({human:true,distinct,full,challenge:nonce});}
-   this.sql.exec('insert into lseen(day,user,item,series,at) values(?,?,?,?,?)',day,key,item,series,now);
+   this.sql.exec('insert into lseen(day,user,item,series,at,ch) values(?,?,?,?,?,?)',day,key,item,series,now,ch||null);
    if(netNew)this.sql.exec('insert into lseen(day,user,item,series,at) values(?,?,?,?,?) on conflict do nothing',day,netKey,item,series,now);
    const opened=this.sql.exec('select count(*) c from lseen where day=? and user=? and series=?',day,key,series).toArray()[0].c;
    if(opened>=lmin&&opened*100>=total*lcover)this.sql.exec('insert into lfull(day,user,series) values(?,?,?) on conflict do nothing',day,key,series);
@@ -176,7 +198,7 @@ export class Quota{
    const ldays=this.sql.exec('select day,count(*) links,count(distinct series) series from lseen where user=? group by day order by day desc limit 7',key).toArray().map(r=>({day:r.day,links:r.links,series:r.series}));
    const ltries=this.sql.exec('select n from ltries where day=? and user=?',day,key).toArray()[0]?.n||0;
    return Response.json({schema:1,today:{series:days.find(d=>d.day===day)?.series||0,tries,boxes},days,links:{today:{links:ldays.find(d=>d.day===day)?.links||0,series:ldays.find(d=>d.day===day)?.series||0,tries:ltries},days:ldays},humanUntil:human?new Date(human.until).toISOString():null,mark:mark?{kind:mark.kind,until:new Date(mark.until).toISOString()}:null});}
-  if(u.pathname==='/admin/set'){const name=u.searchParams.get('name')||'',raw=u.searchParams.get('value'),limits={cap:[1,500],newcap:[1,500],soft:[0,100],burst:[1,100],grant:[1,50],ipcap:[1,5000],hcaptcha:[0,1],lsoft:[0,1000],lburst:[1,1000],lcover:[10,100],lmin:[1,200],lfull:[1,100],lcap:[1,5000],lnewcap:[1,5000],lipcap:[1,50000],lipsoft:[1,50000]};
+  if(u.pathname==='/admin/set'){const name=u.searchParams.get('name')||'',raw=u.searchParams.get('value'),limits={cap:[1,500],newcap:[1,500],soft:[0,100],burst:[1,100],grant:[1,50],ipcap:[1,5000],hcaptcha:[0,1],lsoft:[0,1000],lburst:[1,1000],lcover:[10,100],lmin:[1,200],lfull:[1,100],lcap:[1,5000],lnewcap:[1,5000],lipcap:[1,50000],lipsoft:[1,50000],lgrace:[0,100],lchap:[0,100]};
    if(!limits[name])return new Response('{}',{status:400});if(raw===''||raw==null){this.sql.exec('delete from settings where name=?',name);this.conf=null;return Response.json({ok:true,settings:this.settings()});}
    const v=Number(raw);if(!Number.isInteger(v)||v<limits[name][0]||v>limits[name][1])return new Response('{}',{status:400});
    this.sql.exec('insert into settings(name,value,at) values(?,?,?) on conflict(name) do update set value=excluded.value,at=excluded.at',name,v,now);this.conf=null;return Response.json({ok:true,settings:this.settings()});}
@@ -316,14 +338,14 @@ export async function humanOk(env,token,ip,fetcher){
   return x.cdata;}catch{return '';}
 }
 /** 17/11 (Robin): one link (item l:<series>:<key>) for one verified account; 'ok' | 'human' | 'limit'. Counter down = closed. */
-export async function oneLinkAllows(env,{user='',series='',key='',total=0,fresh=false,device='',human='',out=null,ip=''}={}){
+export async function oneLinkAllows(env,{user='',series='',key='',total=0,fresh=false,device='',human='',out=null,ip='',chapter=''}={}){
  if(!env.QUOTA)throw new QuotaUnavailable();
  if(!user||!/^[a-f0-9]{64}$/.test(series)||!/^[a-f0-9]{64}$/.test(key))return 'limit';
  const k='u:'+user,dev=DEVICE.test(device)?device:'',now=Date.now();if(!KEY.test(k))return 'limit';
  if(recall(k,now)||dev&&recall('d:'+dev,now))return 'limit';
  const probe=gate(env,now);
  try{
-  const q='https://quota/onelink?k='+encodeURIComponent(k)+'&i=l:'+series+':'+key+'&s='+series+'&t='+total+(fresh?'&new=1':'')+(dev?'&d='+dev:'')+(netOf(ip)?'&ip='+encodeURIComponent(netOf(ip)):'')+(typeof human==='string'&&NONCE.test(human)?'&hc='+human:'');
+  const q='https://quota/onelink?k='+encodeURIComponent(k)+'&i=l:'+series+':'+key+'&s='+series+'&t='+total+(fresh?'&new=1':'')+(dev?'&d='+dev:'')+(netOf(ip)?'&ip='+encodeURIComponent(netOf(ip)):'')+(/^[0-9]{1,5}$/.test(String(chapter))?'&c='+chapter:'')+(typeof human==='string'&&NONCE.test(human)?'&hc='+human:'');
   const x=await counterJson(env,quotaStub(env),q);
   if(x.ok===true)return 'ok';
   if(x.banned===true){if(!x.net)remember(k,now);return 'limit';}
