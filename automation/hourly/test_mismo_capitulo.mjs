@@ -25,6 +25,7 @@ const assets={fetch(r){const p=new URL(r.url).pathname.slice(1),m=/^(latino\/)?(
  if(files.has(p))return new Response(files.get(p));return new Response('nf',{status:404});}};
 let cdata='';const ownerTk='o'.repeat(40);
 const net=async(url,init)=>{const u=String(url);
+ if(u.includes('zz_quota_ban'))return new Response(JSON.stringify({banned:!globalThis.exento}));
  if(u.includes('library_session_valid'))return new Response(globalThis.revoked?.has((init?.headers?.Authorization||'').slice(7))?'false':'true');
  if(u.includes('siteverify')){await env.QUOTA.get('global').fetch('https://quota/hmark?n='+cdata);return new Response(JSON.stringify({success:true,hostname:'zzanime.uk',action:'enlaces',cdata}));}
  if(u.includes('zz_editor_access'))return new Response(init?.headers?.Authorization==='Bearer '+ownerTk?'{"allowed":true,"aal2":true}':'{"allowed":false,"aal2":false}');
@@ -79,4 +80,23 @@ const one=(tk,n,c,v,opts)=>call(tk,'/enlace'+q({p:'',s:sha(series(n)),e:series(n
  for(const v of [0,1,2])assert.equal((await one(a,7,1,v,{ip:'192.0.2.90'})).status,200);
  assert.equal((await one(b,8,1,0,{ip:'192.0.2.90'})).status,428,'red llena');
  assert.equal((await one(a,7,1,0,{ip:'192.0.2.90'})).status,200,'reabrir sigue libre');}
+// H) 10/12 bloqueo: lfast new chapters in one minute = a program: asks on every new link, no grace, no same chapter
+{env.QUOTA=quota();await setting({lfast:3,lgrace:10});const t=await user('rapido');
+ for(const c of [1,2,3])assert.equal((await one(t,1,c,0)).status,200,'capítulo '+c);
+ let r=await one(t,1,4,0);assert.equal(r.status,428,'cuarto capítulo en un minuto');cdata=(await r.json()).challenge;
+ assert.equal((await one(t,1,4,0,{human:true})).status,200);
+ assert.equal((await one(t,1,4,1)).status,428,'mismo capítulo: también pide');assert.equal((await one(t,2,1,0)).status,428,'sin gracia');
+ const lento=await user('normal');for(const c of [1,2])for(const v of [0,1,2])assert.equal((await one(lento,3,c,v)).status,200,'una persona normal');}
+// I) 10/12 bloqueo: far past the daily cap and still asking → banned (account), like the legacy path; the owner/exempt never
+{env.QUOTA=quota();await setting({lcap:2,lban:2});const t=await user('martillo'),codes=[];
+ for(const c of [1,2,3,4])for(const v of [0,1])codes.push((await one(t,4,c,v)).status);
+ assert.deepEqual(codes.slice(0,2),[200,200]);assert.ok(codes.slice(2).every(x=>x===429),codes.join());
+ assert.equal(db.prepare("select kind from marks where key='u:martillo'").get()?.kind,'ban','expulsada');
+ {const d=await user('con-aparato'),codesD=[];for(const c of [1,2,3,4])for(const v of [0,1])codesD.push((await handle(new Request('https://respaldo.zzanime.uk/enlace'+q({p:'',s:sha(series(6)),e:series(6)+c+'/',k:key(6,c,v)}),{headers:{Authorization:'Bearer '+d,'CF-Connecting-IP':'203.0.113.9','X-ZZ-Device':'f'.repeat(32)}}),env,net)).status);
+  assert.equal(db.prepare("select kind from marks where key='u:con-aparato'").get()?.kind,'ban','cuenta expulsada: '+codesD);assert.equal(db.prepare("select count(*) c from marks where key like 'd:%'").get().c,0,'el aparato no se marca: solo la cuenta');}
+ globalThis.exento=true;const o=await user('exenta'),oc=[];for(const c of [1,2,3])for(const v of [0,1])oc.push((await one(o,5,c,v)).status);globalThis.exento=false;
+ assert.equal(db.prepare("select kind from marks where key='u:exenta'").get()?.kind,'exempt','la exenta no se expulsa');assert.equal(oc.at(-1),200);}
+// J) lban 0: never banned, only refused (as before)
+{env.QUOTA=quota();await setting({lcap:2,lban:0});const t=await user('sinban');for(const c of [1,2,3,4])for(const v of [0,1,2])await one(t,4,c,v);
+ assert.equal(db.prepare("select count(*) c from marks").get().c,0,'nadie expulsado');}
 console.log('test_mismo_capitulo ok');

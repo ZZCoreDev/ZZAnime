@@ -61,7 +61,7 @@ assert.equal(db.prepare('select count(*) c from lseen').get().c,0,'nothing count
 // 4) a normal viewer: one server per chapter, never asked
 {const r=await one(tk,1,1,0);assert.equal(r.status,200);const x=await r.json();assert.equal(x.url,link(1,1,0));assert.equal(r.headers.get('Cache-Control'),'private, no-store');}
 for(const c of [2,3,4])assert.equal((await one(tk,1,c,0)).status,200,'normal viewing');
-await setting({lburst:1000,lsoft:1000,lmin:8,lcover:75,lfull:4,lgrace:0,lchap:0}); // only the 4-series rule here (10/12: with the 17/11 values; grace and same-chapter tested in test_mismo_capitulo)
+await setting({lburst:1000,lsoft:1000,lmin:8,lcover:75,lfull:4,lgrace:0,lchap:0,lfast:0}); // only the 4-series rule here (10/12: with the 17/11 values; grace and same-chapter tested in test_mismo_capitulo)
 // 5) a thief: nearly all (≥75 %, ≥8) of the servers of 4 series ...
 for(const n of [1,2,3,4])for(const c of [1,2,3])for(const v of [0,1,2]){const r=await one(tk,n,c,v);if(r.status!==200)assert.fail('setup '+n+c+v+' '+r.status);}
 assert.equal(db.prepare("select count(*) c from lfull where user='u:robin-ataque'").get().c,4,'4 series nearly fully opened');

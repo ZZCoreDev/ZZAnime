@@ -107,9 +107,13 @@ export class Quota{
    if(hasNet&&this.sql.exec("select 1 from marks where key=? and kind='ban' and until>?",netKey,now).toArray().length)return Response.json({banned:true,net:true});
    if(this.sql.exec('select 1 from lseen where user=? and item=? and day>=?',key,item,new Date(now-SEEN_DAYS*86400000).toISOString().slice(0,10)).toArray().length)return Response.json({ok:true,seen:true});
    const S=this.settings(),fresh=u.searchParams.get('new')==='1',val=(name,d)=>S[name]??d,ch=/^[0-9]{1,5}$/.test(u.searchParams.get('c')||'')?u.searchParams.get('c'):'',lchap=val('lchap',12);
-   const lsoft=val('lsoft',80),lburst=val('lburst',25),lcover=val('lcover',85),lmin=val('lmin',10),lfull=val('lfull',6),lcap=fresh?val('lnewcap',150):val('lcap',400),lipcap=val('lipcap',1500),lipsoft=val('lipsoft',400);
+   const lsoft=val('lsoft',80),lburst=val('lburst',25),lcover=val('lcover',85),lmin=val('lmin',10),lfull=val('lfull',6),lcap=fresh?val('lnewcap',150):val('lcap',400),lipcap=val('lipcap',1500),lipsoft=val('lipsoft',400),lban=val('lban',3),lfast=val('lfast',10);
    const tries=(this.sql.exec('select n from ltries where day=? and user=?',day,key).toArray()[0]?.n||0)+1;
    this.sql.exec('insert into ltries(day,user,n) values(?,?,?) on conflict(day,user) do update set n=excluded.n',day,key,tries);
+   // 10/12/2026: far past the daily cap and still asking = a program: banned like the legacy path (owner/exempt let through).
+   // revisión: asks Supabase once every 50 attempts at most (a failed ban never turns into a flood of calls).
+   if(lban>0&&tries>lcap*lban&&(tries-lcap*lban-1)%50===0)return Response.json({ban:true,tries});
+   if(lban>0&&tries>lcap*lban)return Response.json({over:true,tries});
    if(tries>lcap*5)return Response.json({over:true,tries}); // hammering past the cap: refused without more work
    const netNew=hasNet&&!this.sql.exec('select 1 from lseen where day=? and user=? and item=?',day,netKey,item).toArray().length;
    // 17/11 revisión: many accounts behind ONE connection add up: past lipsoft links today from that network, every new link
@@ -127,7 +131,9 @@ export class Quota{
    const full=this.sql.exec('select count(*) c from lfull where day=? and user=?',day,key).toArray()[0].c;
    // 10/12 revisión: the copy signals (nearly whole series, many links from one network) are never relaxed by the same
    // chapter nor by the grace after a check: there every new link keeps asking, as on 17/11.
-   const strict=full>=lfull||netNew&&netDistinct>=lipsoft;
+   // 10/12/2026: lfast new chapters in ONE minute is faster than anybody watches: also a copy signal while it lasts.
+   const minute=lfast>0?this.sql.exec('select '+unit+' c from lseen where day=? and user=? and at>?',day,key,now-60000).toArray()[0].c:0;
+   const strict=full>=lfull||netNew&&netDistinct>=lipsoft||lfast>0&&minute>=lfast;
    const needs=strict||!(sameCh>=1&&sameCh<lchap)&&(lsoft>0&&chapters>=lsoft||recent>=lburst);
    let passed=false;const hc=u.searchParams.get('hc')||'';
    const lgrace=val('lgrace',10);
@@ -201,7 +207,7 @@ export class Quota{
    const ldays=this.sql.exec('select day,count(*) links,count(distinct series) series from lseen where user=? group by day order by day desc limit 7',key).toArray().map(r=>({day:r.day,links:r.links,series:r.series}));
    const ltries=this.sql.exec('select n from ltries where day=? and user=?',day,key).toArray()[0]?.n||0;
    return Response.json({schema:1,today:{series:days.find(d=>d.day===day)?.series||0,tries,boxes},days,links:{today:{links:ldays.find(d=>d.day===day)?.links||0,series:ldays.find(d=>d.day===day)?.series||0,tries:ltries},days:ldays},humanUntil:human?new Date(human.until).toISOString():null,mark:mark?{kind:mark.kind,until:new Date(mark.until).toISOString()}:null});}
-  if(u.pathname==='/admin/set'){const name=u.searchParams.get('name')||'',raw=u.searchParams.get('value'),limits={cap:[1,500],newcap:[1,500],soft:[0,100],burst:[1,100],grant:[1,50],ipcap:[1,5000],hcaptcha:[0,1],lsoft:[0,1000],lburst:[1,1000],lcover:[10,100],lmin:[1,200],lfull:[1,100],lcap:[1,5000],lnewcap:[1,5000],lipcap:[1,50000],lipsoft:[1,50000],lgrace:[0,100],lchap:[0,100]};
+  if(u.pathname==='/admin/set'){const name=u.searchParams.get('name')||'',raw=u.searchParams.get('value'),limits={cap:[1,500],newcap:[1,500],soft:[0,100],burst:[1,100],grant:[1,50],ipcap:[1,5000],hcaptcha:[0,1],lsoft:[0,1000],lburst:[1,1000],lcover:[10,100],lmin:[1,200],lfull:[1,100],lcap:[1,5000],lnewcap:[1,5000],lipcap:[1,50000],lipsoft:[1,50000],lgrace:[0,100],lchap:[0,100],lban:[0,20],lfast:[0,1000]};
    if(!limits[name])return new Response('{}',{status:400});if(raw===''||raw==null){this.sql.exec('delete from settings where name=?',name);this.conf=null;return Response.json({ok:true,settings:this.settings()});}
    const v=Number(raw);if(!Number.isInteger(v)||v<limits[name][0]||v>limits[name][1])return new Response('{}',{status:400});
    this.sql.exec('insert into settings(name,value,at) values(?,?,?) on conflict(name) do update set value=excluded.value,at=excluded.at',name,v,now);this.conf=null;return Response.json({ok:true,settings:this.settings()});}
@@ -341,7 +347,7 @@ export async function humanOk(env,token,ip,fetcher){
   return x.cdata;}catch{return '';}
 }
 /** 17/11 (Robin): one link (item l:<series>:<key>) for one verified account; 'ok' | 'human' | 'limit'. Counter down = closed. */
-export async function oneLinkAllows(env,{user='',series='',key='',total=0,fresh=false,device='',human='',out=null,ip='',chapter=''}={}){
+export async function oneLinkAllows(env,{user='',series='',key='',total=0,fresh=false,device='',human='',out=null,ip='',chapter='',ban=null}={}){
  if(!env.QUOTA)throw new QuotaUnavailable();
  if(!user||!/^[a-f0-9]{64}$/.test(series)||!/^[a-f0-9]{64}$/.test(key))return 'limit';
  const k='u:'+user,dev=DEVICE.test(device)?device:'',now=Date.now();if(!KEY.test(k))return 'limit';
@@ -353,6 +359,7 @@ export async function oneLinkAllows(env,{user='',series='',key='',total=0,fresh=
   if(x.ok===true)return 'ok';
   if(x.banned===true){if(!x.net)remember(k,now);return 'limit';}
   if(x.human===true){if(out&&typeof x.challenge==='string'&&NONCE.test(x.challenge))out.challenge=x.challenge;return 'human';}
+  if(x.ban===true){if(!ban)return 'limit';let r=null;try{r=await ban();}catch{}return await settleBan(quotaStub(env),k,'',r,now)?'ok':'limit';} // revisión: only the ACCOUNT: the device id is the app's own word and could name someone else's phone
   if(x.over===true)return 'limit';
   throw Error('counter shape');
  }catch{trip(env);throw new QuotaUnavailable();}finally{if(probe)probing.delete(env.QUOTA);}

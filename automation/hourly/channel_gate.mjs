@@ -130,7 +130,7 @@ export function adminPath(a){if(!a||typeof a!=='object')return null;const user=S
  if((a.action==='exempt-user'||a.action==='unexempt-user')&&/^[0-9a-f-]{36}$/.test(user))return '/admin/'+a.action.replace('-user','')+'?k=u:'+user;
  if(a.action==='ban-net'){const n=netOf(a.ip);return n?'/admin/ban?k=n:'+encodeURIComponent(n)+'&hours='+hours:null;}
  if(a.action==='unban-net'){const n=netOf(String(a.net||'').replace(/::$/,'::1'))||(/^[0-9.]{7,15}$/.test(String(a.net||''))?netOf(a.net):'');return n?'/admin/unban?k=n:'+encodeURIComponent(n):null;}
- if(a.action==='set'&&/^(?:cap|newcap|soft|burst|grant|ipcap|hcaptcha|lsoft|lburst|lcover|lmin|lfull|lcap|lnewcap|lipcap|lipsoft|lgrace|lchap)$/.test(String(a.name||''))){const v=a.value===''||a.value==null?'':String(parseInt(a.value,10));if(v!==''&&!/^-?[0-9]{1,5}$/.test(v))return null;return '/admin/set?name='+a.name+'&value='+v;}
+ if(a.action==='set'&&/^(?:cap|newcap|soft|burst|grant|ipcap|hcaptcha|lsoft|lburst|lcover|lmin|lfull|lcap|lnewcap|lipcap|lipsoft|lgrace|lchap|lban|lfast)$/.test(String(a.name||''))){const v=a.value===''||a.value==null?'':String(parseInt(a.value,10));if(v!==''&&!/^-?[0-9]{1,5}$/.test(v))return null;return '/admin/set?name='+a.name+'&value='+v;}
  return null;}
 // 17/11 (Robin, web zzanime.uk/ver fase 1): the web player of zzanime.uk asks the same doors as the app, from the
 // visitor's own browser (so the counter still sees the real connection). Only that origin, only these exact paths, only
@@ -207,7 +207,7 @@ async function inner(request,env,fetcher,web=false){
    const opt=list.find(o=>o.key===k);if(!opt)return deny(404,'not_found'); // unknown links are never counted nor served
    const alive=await sessionAlive((request.headers.get('Authorization')||'').replace(/^Bearer\s+/i,''),fetcher);if(alive===false)return deny(401,'login');if(alive===null)return new Response(JSON.stringify({error:'unavailable',retry:true}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','Retry-After':'30'}});
    const ip=request.headers.get('CF-Connecting-IP')||'',device=(request.headers.get('X-ZZ-Device')||'').toLowerCase(),token=request.headers.get('X-ZZ-Human')||'',out={};
-   const r=await oneLinkAllows(env,{user,series:sk,key:k,total:found.total,fresh,device,ip,out,chapter:(/\/([0-9]{1,5})\/$/.exec(ep)||[])[1]||'',human:token?await humanOk(env,token,ip,fetcher):''});
+   const r=await oneLinkAllows(env,{user,series:sk,key:k,total:found.total,fresh,device,ip,out,ban:()=>banSelf(ISSUER.replace('/auth/v1',''),SUPABASE_KEY,request.headers.get('Authorization'),fetcher),chapter:(/\/([0-9]{1,5})\/$/.exec(ep)||[])[1]||'',human:token?await humanOk(env,token,ip,fetcher):''});
    if(r==='human'&&!await owner(request,fetcher))return json({error:'human',...(out.challenge?{challenge:out.challenge}:{})},428);
    if(r==='limit')return deny(429,'daily_limit');
    return json({schema:1,key:opt.key,kind:opt.kind,name:opt.name,family:opt.family,url:opt.url,...(opt.lang?{lang:opt.lang}:{})});
