@@ -333,7 +333,7 @@ def run_collection(work):
   approved=audit_options(cp,list(state['episodes'].values())+kept_links.queries(state))
   if '--publish' in sys.argv and not proof:
    try:print(json.dumps({'keptLinks':kept_links.check(D,state)}))
-   except Exception as error:print(json.dumps({'keptLinksError':type(error).__name__+': '+str(error)[:120]}))
+   except Exception as error:print(json.dumps({'keptLinksError':type(error).__name__}))  # public log: never the text, it could carry a link
   from link_health import exclude
   exclude(D,approved)
   import plays as play_votes

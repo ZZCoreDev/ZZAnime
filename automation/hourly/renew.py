@@ -43,12 +43,19 @@ def complements(folder):
         for url,ep in load(Path(folder)/name)['episodes'].items():out[url]=max(out.get(url,-1),stamp(ep.get('observedAt')))
     return out
 
+JK_AGE=75*DAY
+def from_jk(ep):
+    """11/12/2026 (Robin): read on JK itself by the PC. Those carry about 6 links; AnimeFLV/TioAnime give 1 or 2, and a newer reading
+    replaces the whole chapter (1,836 had lost options that way). The PC looks after them; the cloud only steps in if the PC has not
+    re-read one for 75 days."""
+    return ep.get('extraction')=='embedded-server-table' and not ep.get('sourceSeries') and not ep.get('source') and any(p.get('links') for p in ep.get('providers',[]))
+
 def select(state,failures,now,limit,include_missing=False,side=None):
     rows=[]
     for url,ep in state['episodes'].items():
         observed=stamp(ep.get('observedAt'));listing=state['listings'].get(url.rsplit('/',2)[0]+'/')
         if observed<0 or now-observed<LEAD_AGE or not listing or url not in listing.get('episodes',[]):continue
-        if failures.get(url,{}).get('retryAt',0)>now:continue
+        if failures.get(url,{}).get('retryAt',0)>now or from_jk(ep) and now-observed<JK_AGE:continue
         rows.append((observed,url))
     healthy=sorted(row for row in rows if row[1] not in failures);retry=fair_retries(sorted(row for row in rows if row[1] in failures),failures)
     from archive_coverage import missing_targets

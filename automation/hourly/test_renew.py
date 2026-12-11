@@ -27,6 +27,14 @@ class RenewalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'decoded size'):
                 read_shard(BytesIO(gzip.compress(b' '*17)))
 
+    def test_chapters_read_on_jk_are_left_to_the_pc(self):
+        now,_,url,state=self.fixture(2);t=now.timestamp();jk={**state['episodes'][url],'extraction':'embedded-server-table','providers':[{'name':'Mega','family':'mega','links':['https://mega.nz/embed/x']}]}
+        for k in ('sourceSeries','source'):jk.pop(k,None)
+        state['episodes'][url]=jk;self.assertEqual(select(state,{},t,2),[]);self.assertEqual(select(state,{url:{'retryAt':0}},t,2),[])
+        self.assertEqual(select(state,{},t+80*DAY,2),[url])
+        for other in ({'sourceSeries':'https://vww.animeflv.one/anime/x'},{'source':'tioanime.com'},{'extraction':'otra'},{'providers':[]}):
+            state['episodes'][url]={**jk,**other};self.assertEqual(select(state,{},t,2),[url],other)
+
     def test_state_shard_cannot_mix_series(self):
         from archive_state import require_series
         first='https://jkanime.net/test-a/'
