@@ -36,11 +36,13 @@ export async function kindOf(request,copy,{user='',cloudBad=false,now=Date.now()
  return '';
 }
 // A flood must not spend the free plan: repeated things are noted less and less often within the hour.
+const SITE=40,siteKey=net=>net.includes(':')?net.split(':').slice(0,3).join(':'):net.split('.').slice(0,3).join('.');
+let sites=new Map();
 let hour=-1,seen=new Map(),spent={heavy:0,light:0,step:0};const BUDGET=200,STEPS=60,PATHS=8;
 export function resetVigia(){hour=-1;}
-function due(key,heavy,now=Date.now(),path=''){
- const h=Math.floor(now/3600000);if(h!==hour){hour=h;seen=new Map();spent={heavy:0,light:0,step:0};}
- const b=heavy?'heavy':'light';let x=seen.get(key);if(!x){if(spent[b]>=BUDGET||seen.size>=4000)return 0;x={n:0,sent:0,next:1,paths:new Set()};seen.set(key,x);}
+function due(key,heavy,now=Date.now(),path='',net=''){
+ const h=Math.floor(now/3600000);if(h!==hour){hour=h;sites=new Map();seen=new Map();spent={heavy:0,light:0,step:0};}
+ const b=heavy?'heavy':'light';let x=seen.get(key);if(!x){if(spent[b]>=BUDGET||seen.size>=4000)return 0;if(net){const k=b+siteKey(net),c=sites.get(k)||0;if(c>=SITE)return 0;sites.set(k,c+1);}x={n:0,sent:0,next:1,paths:new Set()};seen.set(key,x);}
  const step=path&&!x.paths.has(path)&&x.paths.size<PATHS;if(step)x.paths.add(path);
  if(++x.n<x.next||spent[b]>=BUDGET){if(!step||x.n===1||spent.step>=STEPS)return 0;spent.step++;const d=x.n-x.sent;x.sent=x.n;return d;}
  const d=x.n-x.sent;x.sent=x.n;x.next=x.n*5;spent[b]++;return d;
@@ -48,7 +50,7 @@ function due(key,heavy,now=Date.now(),path=''){
 /** Notes one refusal. Never throws. */
 export async function note(space,{kind,request,user='',server=''}){
  try{if(!space||!HEAVY.has(kind)&&!LIGHT.has(kind))return null;
-  const h=request.headers,net=netOf(h.get('CF-Connecting-IP')||''),path=new URL(request.url).pathname.slice(0,120),full=DETAILED.has(kind),n=due([kind,net,user].join('|'),HEAVY.has(kind),Date.now(),full?path:'');if(!n)return null;
+  const h=request.headers,net=netOf(h.get('CF-Connecting-IP')||''),path=new URL(request.url).pathname.slice(0,120),full=DETAILED.has(kind),n=due([kind,net,user].join('|'),HEAVY.has(kind),Date.now(),full?path:'',net);if(!n)return null;
   const q=new URLSearchParams({k:kind,net,a:user,n:String(n),s:server,p:path,ua:(h.get('User-Agent')||'').slice(0,160),c:String(request.cf?.country||'').slice(0,2),as:String(request.cf?.asOrganization||'').slice(0,60),...(full?{dt:'1',...detail(request)}:{})});
   await space.get(space.idFromName('vigia')).fetch('https://quota.local/vigia/note?'+q);}catch{}
  return null;
