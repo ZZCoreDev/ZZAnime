@@ -8,6 +8,7 @@ async function go(path,headers={},e=env){const jobs=[],req=()=>new Request('http
 resetKeys();resetVigia();
 assert.equal((await go('/enlace?p=&s=1')).status,401);assert.equal(notes.length,1);assert.equal(notes[0][0],'vigia');assert.equal(notes[0][1].k,'sinsesion');assert.equal(notes[0][1].p,'/enlace','no parameters');assert.equal(notes[0][1].s,'enlaces');
 await go('/channel.json',{'X-ZZ-Cloud':'mala'});assert.equal(notes.at(-1)[1].k,'nube');
+assert.equal(notes.at(-1)[1].dt,'1');assert.equal(notes.at(-1)[1].br,'programa');assert.equal(notes[0][1].dt,undefined,'a visitor without a session gets no detail');
 let n=notes.length;await go('/channel.json',{'X-ZZ-Cloud':env.CLOUD_KEY});await go('/channel.json');assert.equal(notes.length,n,'normal use is never written down');
 const claims=Buffer.from(JSON.stringify({iss:'https://otro',exp:9e9})).toString('base64url');resetVigia();await go('/opciones',{Authorization:'Bearer '+Buffer.from('{"alg":"ES256","kid":"z"}').toString('base64url')+'.'+claims+'.AAAA'});assert.equal(notes.at(-1)[1].k,'falsa');assert.equal(notes.at(-1)[1].a,'');
 n=notes.length;resetVigia();const {VIGIA,...bare}=env;assert.equal((await go('/enlace',{},bare)).status,401);assert.equal(notes.length,n);
