@@ -10,11 +10,14 @@ export function programKind(h){const ua=h.get('User-Agent')||'';
  if(h.get('X-ZZ-Device'))return 'app';if(/headless|phantom|selenium|puppeteer|playwright/i.test(ua)||/bot\b|crawler|spider|scanner|nikto|sqlmap|nuclei|zgrab|masscan|censys/i.test(ua))return 'robot';
  if(!/^Mozilla\/5\.0 .*(?:Chrome|Firefox|Safari)\//.test(ua))return 'programa';
  return !h.get('Sec-Fetch-Site')&&!h.get('Accept-Language')?'finge':'navegador';}
+/** 'otra' = sent by another web page (a planted link or picture: this person may be a victim), 'nuestra' = from our own pages, 'directa' = typed or scripted. */
+export function way(h){const s=h.get('Sec-Fetch-Site')||'',from=h.get('Referer')||h.get('Origin')||'';if(s==='cross-site')return 'otra';if(s==='same-origin'||s==='same-site')return 'nuestra';
+ if(s==='none'||!from)return 'directa';try{return /(?:^|\.)zzanime\.uk$/.test(new URL(from).hostname)?'nuestra':'otra';}catch{return 'otra';}}
 /** Extra facts of one refusal, all from the request itself: nothing is asked of, or left in, the visitor's browser. */
 export function detail(request){const h=request.headers,cf=request.cf||{},t=(v,m)=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,m);
  let ref='';try{const host=new URL(h.get('Referer')||h.get('Origin')||'').hostname;if(!/(?:^|\.)zzanime\.uk$/.test(host))ref=host;}catch{}
  return {m:t(request.method,8),ci:t(cf.city,50),rg:t(cf.region,50),tz:t(cf.timezone,40),an:/^[0-9]{1,10}$/.test(String(cf.asn??''))?String(cf.asn):'',rf:t(ref,80),
-  la:t((h.get('Accept-Language')||'').split(',').slice(0,3).map(x=>x.split(';')[0].trim()).join(', '),40),sg:t([cf.httpProtocol,cf.tlsVersion,String(cf.tlsClientCiphersSha1||'').slice(0,12)].filter(Boolean).join(' · '),60),br:programKind(h)};}
+  la:t((h.get('Accept-Language')||'').split(',').slice(0,3).map(x=>x.split(';')[0].trim()).join(', '),40),sg:t([cf.httpProtocol,cf.tlsVersion,String(cf.tlsClientCiphersSha1||'').slice(0,12)].filter(Boolean).join(' · '),60),br:programKind(h),w:way(h),ip:t(h.get('CF-Connecting-IP'),45),ry:t(h.get('CF-Ray'),40)};}
 const ISSUER='https://zavtyglqhcfriqnnukqw.supabase.co/auth/v1';
 const part=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0))));
 export function forged(auth,now=Date.now()){
