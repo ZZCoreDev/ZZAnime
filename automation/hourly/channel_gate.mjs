@@ -184,7 +184,9 @@ async function inner(request,env,fetcher,web=false){
  // /%73eries/, a double slash, other files) is 404, so no series file can be reached without going through the counter.
  if(!/^\/(?:opciones|enlace)$/.test(path)&&!/^\/(?:(?:voe|extra|latino)\/)?(?:indexes|lista|series)\/[a-z0-9]{1,64}\.bin$/.test(path))return deny(404,'not_found');
  // 01/12/2026 (Robin): apps below the editor's required version get no data (app_version.mjs); the web keeps working.
- if(!web&&!versionAllows(request,await requiredVersions(fetcher,ISSUER.replace('/auth/v1',''),SUPABASE_KEY)))return deny(426,'update_app');
+ // 11/12/2026: el relevo del editor no es una app y no manda versión: desde que la mínima pasó de 239/243 se le negaba todo y
+ // «Series de JK» no abría. Solo pasa el dueño comprobado (zz_editor_access con autenticador); una app que diga su versión, nunca.
+ if(!web&&!versionAllows(request,await requiredVersions(fetcher,ISSUER.replace('/auth/v1',''),SUPABASE_KEY))&&(request.headers.has('X-ZZ-App')||!await owner(request,fetcher)))return deny(426,'update_app');
  // 01/12/2026 (Robin, mejora 1): firma del aparato de esta sesión (device_sig.mjs, igual que en el editor). DEVICE_SIG
  // count = solo apunta quién firma, quién certifica y quién no; enforce = rechaza. Nunca bloquea por una caída.
  // 01/12 (Robin): el dueño del editor (con autenticador; su relevo de series y correcciones) no firma: pasa.

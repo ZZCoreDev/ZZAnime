@@ -117,3 +117,18 @@ async function rotationCheck(CHECK,RESET){
  calls=0;for(let i=0;i<3;i++)assert.equal((await handle(new Request('https://respaldo.zzanime.uk/series/'+'c'.repeat(64)+'.bin'),{...on,QUOTA:counting,QUOTA_MODE:'enforce'},fetcher)).status,401);
  assert.equal(calls,0,'no session: 401 before the counter');
  console.log('R8-01 puntero y anónimos sin gastar el contador OK');}
+{// 11/12/2026 (Robin: «no soy capaz desde el editor de JK»): el relevo del editor no manda versión de app. Con la mínima por encima
+ // de 239/243 solo pasa el dueño con autenticador; una cuenta normal sin versión, una app vieja o una versión rara, no.
+ const {handle:H,resetKeys:R}=await import('./channel_gate.mjs'),{resetVersionCache}=await import('./app_version.mjs');
+ const pub=(await import('./test_publicacion.mjs')).publication(),file='/'+(pub.add('','series/v.bin',pub.key('v')),'series/v.bin');let isOwner=false,aal2=true,calls=0,down='';
+ const net=async(url,init)=>{if(String(url).endsWith('/rpc/zz_editor_access')){calls++;if(down==='red')throw Error('down');if(down)return new Response('{"allowed":true,"aal2":true}',{status:500});return new Response(JSON.stringify({allowed:isOwner,aal2}));}
+  if(String(url).endsWith('/rpc/zz_editor_app_public'))return new Response('{"schema":1,"body":{"minVersion":{"mobile":254,"tv":259}}}');return fetcher(url,init);};
+ R();resetVersionCache();const tk=await token({iss:ISS,role:'authenticated',aud:'authenticated',sub:'owner-1',exp:Math.floor(Date.now()/1000)+600});
+ const go=async(h={},env={})=>(await H(new Request('https://respaldo.zzanime.uk'+file,{headers:{Authorization:'Bearer '+tk,...h}}),{ASSETS:pub,REQUIRE_SESSION:'true',LEGACY_SERIES:'closed',...env},net)).status;
+ assert.equal(await go(),426,'cuenta normal sin versión');assert.equal(calls,1);
+ isOwner=true;assert.equal(await go(),200,'el dueño, desde el editor');aal2=false;assert.equal(await go(),426,'dueño sin autenticador');aal2=true;
+ for(down of ['red','500'])assert.equal(await go(),426,'si no se puede comprobar al dueño, cerrado: '+down);down='';
+ calls=0;for(const v of ['m250','t258','x1',''])assert.equal(await go({'X-ZZ-App':v}),426,'versión «'+v+'»');assert.equal(calls,0,'a una app vieja ni se le pregunta');
+ isOwner=false;assert.equal(await go({'X-ZZ-App':'m254'}),410,'la app de hoy sigue sin series enteras');
+ assert.equal((await H(new Request('https://respaldo.zzanime.uk'+file),{ASSETS:pub,REQUIRE_SESSION:'true'},net)).status,401,'sin sesión');
+ R();resetVersionCache();console.log('editor del dueño con versión obligatoria OK');}
