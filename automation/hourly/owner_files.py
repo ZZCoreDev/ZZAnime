@@ -193,6 +193,40 @@ def jk_copy(folder):
     return out
 
 
+KINDS = ('Serie', 'ONA', 'OVA', 'Película', 'Especial')
+COVER = re.compile(r'[a-f0-9]{64}\.(?:jpg|png|webp)')
+
+
+def jk_fichas(folder):
+    """11/12/2026 (Robin): what «Mis fichas» needs besides its fixed list: the new JK series (read by the PC), the chapters that
+    exist and have no links (archive-coverage.json) and when the PC copied JK for the last time. No links here."""
+    folder = Path(folder)
+    text = lambda v, n: re.sub(r'[\x00-\x1f\x7f]', ' ', v)[:n].strip() if isinstance(v, str) else ''
+    out = {'schema': 1, 'copiedAt': None, 'series': [], 'gaps': {}}
+    try:
+        x = json.loads((folder / 'jk-copy-summary.json').read_bytes())
+    except (OSError, ValueError):
+        x = {}
+    if isinstance(x, dict):
+        at = (x.get('round') or {}).get('updatedAt') if isinstance(x.get('round'), dict) else None
+        out['copiedAt'] = at if isinstance(at, str) and STAMP.fullmatch(at) else None
+        for r in (x.get('newSeries') if isinstance(x.get('newSeries'), list) else [])[:100]:
+            if not isinstance(r, dict) or not isinstance(r.get('url'), str) or not JK_SERIES.fullmatch(r['url']) or not text(r.get('title'), 180):
+                continue
+            year = r.get('year') if type(r.get('year')) is int and 1950 <= r['year'] <= 2050 else 0
+            cover = r.get('cover') if isinstance(r.get('cover'), str) and COVER.fullmatch(r['cover']) else ''
+            out['series'].append([text(r['title'], 180), r['url'], 'https://zzanime-portadas.zzcoredev.workers.dev/posters/' + cover if cover else '', year, text(r.get('synopsis'), 1200), r.get('type') if r.get('type') in KINDS else ''])
+    try:
+        rows = json.loads((folder / 'archive-coverage.json').read_bytes())['series']
+        for row in rows:
+            numbers = sorted({int(u.rstrip('/').rsplit('/', 1)[1]) for u in row.get('missing', [])})
+            if numbers and JK_SERIES.fullmatch(row['series']):
+                out['gaps'][row['series']] = numbers[:500]
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+        out['gaps'] = {}
+    return out
+
+
 def build(folder, token=None, fetch=None):
     """{published name: bytes} for the owner; empty when the state files are absent."""
     folder = Path(folder)
@@ -211,6 +245,8 @@ def build(folder, token=None, fetch=None):
     help_status = folder / 'help-status.json'
     if help_status.exists():
         out['owner/help-status.json'] = raw(json.loads(help_status.read_bytes()))
+    if (folder / 'jk-copy-summary.json').exists():
+        out['owner/fichas-jk.json'] = raw(jk_fichas(folder))
     copy = jk_copy(folder)
     if copy is not None:
         out['owner/jk-copy.json'] = raw(copy)

@@ -11,10 +11,19 @@ def check_batch(batch):
     if batch.get('schema')!=1 or batch.get('proof',{}).get('allTwoPlayed') is not True:raise ValueError('Two playback proofs required')
     if len(batch['state'].get('episodes',{}))>5000:raise ValueError('Bounded import exceeded')
 
+def new_series(batch,catalogue):
+    """11/12/2026 (Robin): series JK added after our catalogue was made. The PC read their own page; the batch is authorized
+    by its SHA-256. Only new addresses and at most 60: a batch can never rename or replace a series of the catalogue."""
+    rows=batch.get('newSeries') or {}
+    if not isinstance(rows,dict) or len(rows)>60:raise ValueError('Invalid new series')
+    for url,title in rows.items():
+        if not re.fullmatch(r'https://jkanime\.net/[A-Za-z0-9_-]{1,150}/',url) or not isinstance(title,str) or not 1<=len(title.strip())<=180 or re.search(r'[\x00-\x1f\x7f]',title):raise ValueError('Invalid new series')
+    return {url:{'url':url,'title':title} for url,title in rows.items() if url not in catalogue}
+
 def prepare(batch,current,approved,now,replace=False):
     # A newer real PC observation may replace an existing chapter; older or equal never does.
     check_batch(batch)
-    source=batch['state'];catalogue={r['url']:r for r in json.loads(Path(__file__).with_name('catalogue.json').read_bytes())}
+    source=batch['state'];catalogue={r['url']:r for r in json.loads(Path(__file__).with_name('catalogue.json').read_bytes())};catalogue.update(new_series(batch,catalogue))
     incoming={'episodes':{},'listings':{}};held={};reused=0
     for url,ep in source.get('episodes',{}).items():
         old=current['episodes'].get(url)

@@ -24,6 +24,17 @@ class OwnerFiles(unittest.TestCase):
             got=json.loads(owner_files.build(d)['owner/dead-reports.json'])
             self.assertEqual(got['links'],[dict(ok,family='voe')]);self.assertEqual(got['checkedAt'],'2026-11-17T00:00:00Z')
             (d/'dead-reports.json').write_text('{roto');self.assertNotIn('owner/dead-reports.json',owner_files.build(d))
+    def test_jk_fichas_for_the_editor(self):
+        h='a'*64+'.jpg';u='https://jkanime.net/demons-crest/'
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d);self.assertNotIn('owner/fichas-jk.json',owner_files.build(d))
+            (d/'jk-copy-summary.json').write_text(json.dumps({'schema':1,'round':{'updatedAt':'2026-12-11T10:00:00.000Z'},'newSeries':[{'url':u,'title':"Demons' Crest",'year':2026,'type':'ONA','synopsis':'a\nb','cover':h},{'url':'https://otra.example/x/','title':'X'},{'url':u,'title':''},7,{'url':'https://jkanime.net/b/','title':'B','cover':'../x.jpg','year':'x','type':'<b>'}]}))
+            (d/'archive-coverage.json').write_text(json.dumps({'series':[{'series':'https://jkanime.net/a/','missing':['https://jkanime.net/a/10/','https://jkanime.net/a/2/']},{'series':'https://jkanime.net/b/','missing':[]}]}))
+            raw=owner_files.build(d)['owner/fichas-jk.json'];x=json.loads(raw)
+            self.assertEqual(x['series'],[["Demons' Crest",u,'https://zzanime-portadas.zzcoredev.workers.dev/posters/'+h,2026,'a b','ONA'],['B','https://jkanime.net/b/','',0,'','']])
+            self.assertEqual(x['gaps'],{'https://jkanime.net/a/':[2,10]});self.assertEqual(x['copiedAt'],'2026-12-11T10:00:00.000Z')
+            (d/'archive-coverage.json').write_text('{roto');self.assertEqual(json.loads(owner_files.build(d)['owner/fichas-jk.json'])['gaps'],{})
+            (d/'jk-copy-summary.json').write_text('[1]');self.assertEqual(json.loads(owner_files.build(d)['owner/fichas-jk.json'])['series'],[])
     def test_jk_copy_checked(self):
         """17/11 (Robin): the PC copy summary reaches the owner's editor only with clean fields."""
         good={'schema':1,'builtAt':'2026-11-17T09:00:00.000Z','round':{'startedAt':'2026-11-17T07:55:12.418Z','updatedAt':'2026-11-17T08:32:44.825Z','finished':True,'done':5004,'total':5051,'refreshedEpisodes':48},

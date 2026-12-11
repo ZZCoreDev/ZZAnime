@@ -26,6 +26,19 @@ class ImportTests(unittest.TestCase):
  def test_wrong_season_rejected(self):
   now,url,batch,state,a=self.fixture();batch['state']['listings'][url.rsplit('/',2)[0]+'/']['title']='Vivy Season 2'
   with self.assertRaises(ValueError):prepare(batch,state,a,now)
+ def test_new_jk_series_travels_with_its_chapters(self):
+  now,url,batch,state,a=self.fixture();new='https://jkanime.net/serie-que-no-esta/';ep=batch['state']['episodes'].pop(url);batch['state']['episodes'][new+'1/']={**ep,'episode':new+'1/'}
+  batch['state']['listings']={new:{'series':new,'title':'Serie Nueva','complete':True,'observedAt':now.isoformat(),'episodes':[new+'1/']}}
+  with self.assertRaises(ValueError):prepare(batch,state,a,now)
+  batch['newSeries']={new:'Otro nombre'}
+  with self.assertRaises(ValueError):prepare(batch,state,a,now)
+  batch['newSeries']={new:'Serie Nueva'};incoming,held,_=prepare(batch,state,a,now);self.assertIn(new+'1/',incoming['episodes']);self.assertFalse(held)
+ def test_new_series_never_renames_a_known_one_nor_accepts_other_sites(self):
+  now,url,batch,state,a=self.fixture();parent=url.rsplit('/',2)[0]+'/';batch['newSeries']={parent:'Vivy Season 2'};batch['state']['listings'][parent]['title']='Vivy Season 2'
+  with self.assertRaises(ValueError):prepare(batch,state,a,now)
+  for bad in ({'https://otra.example/x/':'X'},{'https://jkanime.net/a/../b/':'X'},{'https://jkanime.net/x/':''},{'https://jkanime.net/x/':'a\nb'},['x'],{'https://jkanime.net/s%d/'%i:'X' for i in range(61)}):
+   now,_,batch,state,a=self.fixture();batch['newSeries']=bad
+   with self.assertRaises(ValueError):prepare(batch,state,a,now)
  def test_stale_dates_not_renewed(self):
   now,url,batch,state,a=self.fixture();batch['state']['episodes'][url]['observedAt']=(now-datetime.timedelta(days=8)).isoformat();incoming,held,_=prepare(batch,state,a,now);self.assertFalse(incoming['episodes']);self.assertIn(url,held)
  def test_unapproved_provider_held(self):

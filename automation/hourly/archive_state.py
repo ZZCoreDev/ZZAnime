@@ -1,6 +1,7 @@
 """Sharded observed state, shared by news and renewal; never invent observation dates."""
 from pathlib import Path, PureWindowsPath
 import datetime,gzip,hashlib,io,json,re,tempfile
+from kept_links import carry
 
 MAX_SHARD_BYTES = 32 * 1024 * 1024
 JK_SERIES = re.compile(r'https://jkanime\.net/[A-Za-z0-9_-]+/')
@@ -86,7 +87,7 @@ def stamp(value):
 def merge(target,source):
     for url,ep in source.get('episodes',{}).items():
         old=target['episodes'].get(url)
-        if old is None or stamp(ep.get('observedAt'))>stamp(old.get('observedAt')):target['episodes'][url]=ep
+        if old is None or stamp(ep.get('observedAt'))>stamp(old.get('observedAt')):target['episodes'][url]=carry(old,ep) if old else ep
     for url,row in source.get('listings',{}).items():
         old=target['listings'].get(url)
         if old is None:target['listings'][url]=row

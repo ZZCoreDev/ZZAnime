@@ -55,4 +55,8 @@ class ExtraOptionsTests(unittest.TestCase):
   self.assertEqual(extra_options.prune(ep)['extraProviders'],[ep['extraProviders'][0]]);self.assertEqual(len(ep['extraProviders']),2)
   clean={'extraProviders':[ep['extraProviders'][0]]};self.assertIs(extra_options.prune(clean),clean)
 
+# 11/12/2026: run here too, in both cloud tasks (hourly and renewal).
+from test_kept_links import Kept
+from test_owner_files import OwnerFiles
+
 if __name__=='__main__':unittest.main()
