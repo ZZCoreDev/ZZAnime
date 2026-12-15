@@ -1,7 +1,13 @@
 """Filtro sin IA de una imagen de capítulo. medir(img) -> números; motivo(m) -> '' si vale o por qué no.
 Se mira como se verá: recortada a 16:9 y a 320x180."""
+import io
 import numpy as np
 from PIL import Image,ImageOps,ImageFilter
+def abre(b):
+    """Abre una imagen de fuera sin fiarse: solo JPEG, PNG o WebP y como mucho 12 millones de puntos (se mira antes de descomprimir)."""
+    im=Image.open(b if hasattr(b,'read') else io.BytesIO(b),formats=('JPEG','PNG','WEBP'))
+    if im.width*im.height>12_000_000:raise ValueError('imagen enorme')
+    im.load();return im
 def sin_lados(im):
     """Quita las dos franjas lisas y grises de los lados que llevan los capítulos antiguos en 4:3 (no siempre son negras)."""
     v=np.asarray(im.resize((320,180),Image.BILINEAR),dtype='float32');g=v.mean(2)

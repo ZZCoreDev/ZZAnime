@@ -50,18 +50,21 @@ def best_frame(boards):
 def page(get, url):
     b = get(url); return b.decode('utf-8', 'replace') if b else ''
 def opened(raw):
-    try: im = Image.open(io.BytesIO(raw)); im.load(); return im.convert('RGB')
+    try: return cf.abre(raw).convert('RGB')
     except Exception: return None
 
 DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
 def unpack(t):
     """Texto del guion comprimido (p,a,c,k,e,r) de la página. Solo sustituye palabras: nunca ejecuta nada."""
-    m = re.search(r"\}\('(.{1,200000}?)',(\d{1,2}),(\d{1,5}),'([^']{0,200000})'\.split\('\|'\)", t, re.S)
-    if not m or not 2 <= int(m[2]) <= 62: return ''
-    a, words = int(m[2]), m[4].split('|')
+    # sin expresiones que busquen hacia atrás: una página preparada para ello podía dejarlo colgado
+    end = t.find("'.split('|')"); start = t.rfind("}('", 0, max(end, 0))
+    if start < 0 or end - start > 300_000: return ''
+    seg = t[start + 3:end]; cut = seg.rfind("'"); m = re.search(r"',(\d{1,2}),\d{1,5},$", seg[max(0, cut - 12):cut]) if cut > 0 else None
+    if not m or not 2 <= int(m[1]) <= 62: return ''
+    a, words, body = int(m[1]), [w if len(w) <= 120 else '' for w in seg[cut + 1:].split('|')], seg[:cut - len(m[0])]
     def name(x): return (name(x // a) if x >= a else '') + DIGITS[x % a]
     d = {name(i): w or name(i) for i, w in enumerate(words)}
-    return re.sub(r'\b\w+\b', lambda k: d.get(k[0], k[0]), m[1])
+    return re.sub(r'\b\w+\b', lambda k: d.get(k[0], k[0]), body)
 MP4 = re.compile(r'https://[a-z0-9]{1,8}\.mp4upload\.com/i/\d+/[a-z0-9]+\.jpg')
 MIX = re.compile(r'//([a-z0-9-]+\.mxcontent\.net/thumbs/[a-z0-9]+\.jpg)')
 def clean(im):

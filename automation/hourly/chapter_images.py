@@ -10,12 +10,21 @@ Las que Robin cambia en el editor (o «usar la portada») se recogen en la sigui
   chapter_images.py             busca y guarda (abre imágenes de fuera: sin ningún secreto en su entorno)
   chapter_images.py --publish   solo publica lo guardado (CLOUDFLARE_API_TOKEN)
 """
-import datetime, gzip, hashlib, io, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import datetime, gzip, hashlib, http.client, io, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 EP = re.compile(r'^https://jkanime\.net/([A-Za-z0-9_-]{1,150})/([1-9][0-9]{0,4})/$')
 HOSTS = re.compile(r'^https://(?:media\.kitsu\.(?:app|io)|img1\.ak\.crunchyroll\.com)/')
+SOURCES = ('oficial', 'kitsu', 'streamtape', 'mp4upload', 'voe', 'mixdrop')
 DAYS, PER_RUN, EVERY, KEEP_DAYS = 14, 8, 30 * 60, 120
 WORKER, HOST, ACCOUNT = 'zzanime-capitulos-nuevos', 'nuevos.zzanime.uk', '3407d07c06229321d34863cf0fdac02d'
+
+NET = (OSError, ValueError, http.client.HTTPException)
+class Safe(urllib.request.HTTPRedirectHandler):
+    """Un servidor de fuera no puede mandarnos a otra cosa que una web https normal (nada de direcciones internas)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not re.match(r'^https://(?:[a-z0-9-]+\.)+[a-z]{2,15}/', newurl, re.I): raise ValueError('redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+OPEN = urllib.request.build_opener(Safe).open
 
 def read(path, default):
     try: return json.loads(path.read_text(encoding='utf-8'))
@@ -33,16 +42,16 @@ OWN = 'https://editor.zzanime.uk/api/capitulos/'
 def own_list(get=None):
     """Lo elegido a mano en el editor: {'serie/n': sha256 o ''}; None si no responde (se queda lo que había)."""
     try:
-        with urllib.request.urlopen(urllib.request.Request(OWN + 'propias.json', headers={'User-Agent': 'ZZAnimeCloud/1.0'}), timeout=15) as r: d = json.loads(r.read(2_000_000))
+        with OPEN(urllib.request.Request(OWN + 'propias.json', headers={'User-Agent': 'ZZAnimeCloud/1.0'}), timeout=15) as r: d = json.loads(r.read(2_000_000))
         if d.get('schema') != 1: return None
         return {f'{s}/{n}': h for s, v in d['series'].items() for n, h in v.items() if EP.match(f'https://jkanime.net/{s}/{n}/') and re.fullmatch(r'(?:[a-f0-9]{64})?', h)}
-    except (OSError, ValueError, KeyError, AttributeError): return None
+    except (*NET, KeyError, AttributeError): return None
 def own_file(key, sha):
     s, n = key.split('/')
     try:
-        with urllib.request.urlopen(urllib.request.Request(f'{OWN}{s}/{n}-{sha}', headers={'User-Agent': 'ZZAnimeCloud/1.0'}), timeout=20) as r: b = r.read(300_000)
+        with OPEN(urllib.request.Request(f'{OWN}{s}/{n}-{sha}', headers={'User-Agent': 'ZZAnimeCloud/1.0'}), timeout=20) as r: b = r.read(300_000)
         return b if hashlib.sha256(b).hexdigest() == sha else None
-    except OSError: return None
+    except NET: return None
 def take_own(data, state, wanted, get=own_file):
     """Baja solo las nuevas y las rehace en WebP 640x360. state['own'] = {'serie/n': [sha elegida, sha publicada]}."""
     if wanted is None: return 0
@@ -56,10 +65,12 @@ def take_own(data, state, wanted, get=own_file):
         raw = get(key, sha)
         if not raw: continue
         try:
-            im = Image.open(io.BytesIO(raw)); im.load(); b = io.BytesIO(); ImageOps.fit(im.convert('RGB'), (640, 360), Image.LANCZOS).save(b, 'WEBP', quality=82, method=6)
+            import chapter_filter as cf
+            im = cf.abre(raw); b = io.BytesIO(); ImageOps.fit(im.convert('RGB'), (640, 360), Image.LANCZOS).save(b, 'WEBP', quality=82, method=6)
         except Exception: continue
         f = data / 'chapter-images-own' / (key + '.webp'); f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b.getvalue())
         own[key] = [sha, hashlib.sha256(b.getvalue()).hexdigest()]; changed += 1
+    state['ownTry'] = int(time.time()) if own_changed(state, wanted) else 0  # si alguna no baja, se reintenta cada media hora
     if changed: state['dirty'] = True; state['published'] = 0  # lo que cambia Robin no espera la media hora
     return changed
 def own_changed(state, wanted): return wanted is not None and wanted != {k: v[0] for k, v in state.get('own', {}).items()}
@@ -80,9 +91,9 @@ def fetch(url, data=None, limit=8_000_000):
     h = {'User-Agent': 'Mozilla/5.0', 'Accept': '*/*' if data is None and 'kitsu.io/api' not in url else 'application/json' if data else 'application/vnd.api+json', 'Content-Type': 'application/json'}
     try:
         time.sleep(.5)
-        with urllib.request.urlopen(urllib.request.Request(urllib.parse.quote(url, safe=':/?&=%+,;@~'), data=data, headers=h), timeout=20) as r: b = r.read(limit + 1)
+        with OPEN(urllib.request.Request(urllib.parse.quote(url, safe=':/?&=%+,;@~'), data=data, headers=h), timeout=20) as r: b = r.read(limit + 1)
         return b if len(b) <= limit else None
-    except (OSError, ValueError): return None
+    except NET: return None
 
 def lookup(anilist_id, numbers, get=fetch):
     """{n: [(fuente, url)]} confirmadas para esta temporada; vacío si hay dudas."""
@@ -114,11 +125,12 @@ def web(url):
     try:
         time.sleep(1)
         q = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36'})
-        with urllib.request.urlopen(q, timeout=20) as r: return r.read(4_000_000)
-    except (OSError, ValueError): return None
+        with OPEN(q, timeout=20) as r: return r.read(4_000_000)
+    except NET: return None
 
 def links(data, url):
     """Direcciones de reproductor ya comprobadas de ese capítulo."""
+    if (data / 'links.json').exists(): return read(data / 'links.json', {}).get(url, [])
     name = hashlib.sha256((url.rsplit('/', 2)[0] + '/').encode()).hexdigest(); out = []
     for root in ('', 'voe-state', 'jk-news-state', 'extra-state'):
         for f in (data / root / 'series-state').glob(name + '*'):
@@ -130,9 +142,8 @@ def links(data, url):
 
 def picture(raw, source):
     """WebP 320x180 si la imagen vale, o None."""
-    from PIL import Image
     import chapter_filter as cf
-    try: im = Image.open(io.BytesIO(raw)); im.load()
+    try: im = cf.abre(raw)
     except Exception: return None
     if im.width < 300: return None
     zone, _, why = cf.elegir(im, True)
@@ -166,25 +177,56 @@ def work(data, now, get=fetch, page=web, wanted=None, own=own_file):
     changed += take_own(data, state, wanted, own)
     save(data / 'chapter-images.json', state); return state, changed
 
+def webp(path, limit):
+    """Bytes de un WebP normal (ni enlace ni otra cosa) o None."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit: return None
+    b = path.read_bytes(); return b if b[:4] == b'RIFF' and b[8:12] == b'WEBP' else None
+def export(data, box, now):
+    """Copia a la caja aislada solo lo imprescindible: el estado, los capítulos vistos y los enlaces de los que tocan."""
+    seen = {'newsSeen': read(data / 'observations.json', {}).get('newsSeen', {})}; state = merge_seen(read(data / 'chapter-images.json', {'items': {}}), seen['newsSeen'], now)
+    save(box / 'chapter-images.json', state); save(box / 'observations.json', seen); save(box / 'links.json', {u: links(data, u) for u, x in state['items'].items() if due(x, now)})
+def bring(data, box):
+    """Recoge de la caja solo imágenes WebP cuya huella cuadra y un estado con la forma exacta; lo demás se tira."""
+    f = box / 'chapter-images.json'
+    if f.is_symlink() or not f.is_file() or f.stat().st_size > 5_000_000: raise ValueError('state')
+    new, old = read(f, {}), read(data / 'chapter-images.json', {'items': {}}); num = lambda v: v if isinstance(v, int) and 0 <= v < 1 << 40 else 0; H = re.compile(r'[a-f0-9]{64}'); items = {}; own = {}
+    def take(rel, sha, limit, before):
+        if sha == before: return True
+        b = webp(box / rel, limit)
+        if b is None or hashlib.sha256(b).hexdigest() != sha: return False
+        (data / rel).parent.mkdir(parents=True, exist_ok=True); (data / rel).write_bytes(b); return True
+    for url, x in list(new['items'].items())[:20000]:
+        m = EP.match(url)
+        if not m or not isinstance(x, dict): continue
+        y = {k: num(x[k]) for k in ('seen', 'tries', 'last') if k in x}; y.setdefault('seen', 0); sha = str(x.get('sha', ''))
+        if x.get('source') in SOURCES and H.fullmatch(sha) and take(f'chapter-images/{m[1]}/{m[2]}.webp', sha, 200_000, old['items'].get(url, {}).get('sha')): y.update(source=x['source'], sha=sha)
+        items[url] = y
+    for key, v in list((new.get('own') or {}).items())[:5000]:
+        if not EP.match(f'https://jkanime.net/{key}/') or not isinstance(v, list) or len(v) != 2 or not all(isinstance(h, str) and re.fullmatch(r'(?:[a-f0-9]{64})?', h) for h in v): continue
+        if not v[1] or take(f'chapter-images-own/{key}.webp', v[1], 300_000, (old.get('own') or {}).get(key, ['', ''])[1]): own[key] = v
+    for key in (old.get('own') or {}):
+        if not own.get(key, ['', ''])[1]: (data / 'chapter-images-own' / (key + '.webp')).unlink(missing_ok=True)
+    save(data / 'chapter-images.json', {'items': items, 'own': own, 'dirty': new.get('dirty') is True, 'published': num(new.get('published')), 'ownTry': num(new.get('ownTry'))})
+
 def site(data, state, out):
     """Archivos públicos: n/<serie>-<capítulo>-<huella8>.webp y nuevos.json {schema:1,series:{serie:{capítulo:huella8}}}."""
     (out / 'assets/n').mkdir(parents=True); series = {}
     for url, x in state['items'].items():
         m = EP.match(url); f = data / 'chapter-images' / m[1] / f'{m[2]}.webp'
         if not x.get('source') or not f.exists(): continue
-        b = f.read_bytes()
-        if hashlib.sha256(b).hexdigest() != x['sha'] or len(b) > 200_000: continue
+        b = webp(f, 200_000)
+        if b is None or hashlib.sha256(b).hexdigest() != x['sha']: continue
         (out / 'assets/n' / f"{m[1]}-{m[2]}-{x['sha'][:8]}.webp").write_bytes(b); series.setdefault(m[1], {})[m[2]] = x['sha'][:8]
     mine = {}
     for key, (_, sha) in state.get('own', {}).items():
         s, n = key.split('/')
         if sha:
-            f = data / 'chapter-images-own' / (key + '.webp'); b = f.read_bytes() if f.exists() else b''
-            if hashlib.sha256(b).hexdigest() != sha or len(b) > 300_000: continue
+            f = data / 'chapter-images-own' / (key + '.webp'); b = webp(f, 300_000)
+            if b is None or hashlib.sha256(b).hexdigest() != sha: continue
             (out / 'assets/n' / f'{s}-{n}-{sha[:8]}.webp').write_bytes(b)
         mine.setdefault(s, {})[n] = sha[:8]
     (out / 'assets/nuevos.json').write_text(json.dumps({'schema': 1, 'series': series, 'propias': mine}, separators=(',', ':')))
-    (out / 'assets/_headers').write_text('/n/*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n  Cross-Origin-Resource-Policy: cross-origin\n/nuevos.json\n  Cache-Control: public, max-age=300\n  Access-Control-Allow-Origin: *\n  X-Content-Type-Options: nosniff\n')
+    (out / 'assets/_headers').write_text('/n/*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n  Cross-Origin-Resource-Policy: same-site\n/nuevos.json\n  Cache-Control: public, max-age=300\n  Access-Control-Allow-Origin: *\n  X-Content-Type-Options: nosniff\n')
     (out / 'wrangler.json').write_text(json.dumps({'name': WORKER, 'account_id': ACCOUNT, 'compatibility_date': '2026-10-26', 'workers_dev': False, 'routes': [{'pattern': HOST, 'custom_domain': True}], 'assets': {'directory': './assets'}}))
     return sum(map(len, series.values()))
 
@@ -192,8 +234,10 @@ def main():
     data = pathlib.Path(os.environ['ZZ_DATA']); now = int(time.time())
     if '--pending' in sys.argv:
         state = merge_seen(read(data / 'chapter-images.json', {'items': {}}), read(data / 'observations.json', {}).get('newsSeen', {}), now)
-        ready = own_changed(state, own_list()) or any(due(x, now) for x in state['items'].values()) or state.get('dirty') and now - state.get('published', 0) >= EVERY
+        ready = now - state.get('ownTry', 0) >= EVERY and own_changed(state, own_list()) or any(due(x, now) for x in state['items'].values()) or state.get('dirty') and now - state.get('published', 0) >= EVERY
         return 0 if ready else 3
+    if '--export' in sys.argv: export(data, pathlib.Path(sys.argv[-1]), now); return 0
+    if '--import' in sys.argv: bring(data, pathlib.Path(sys.argv[-1])); return 0
     if '--publish' not in sys.argv:
         state, changed = work(data, now, wanted=own_list())
         print(json.dumps({'chapterImages': sum(1 for x in state['items'].values() if x.get('source')), 'new': changed, 'without': sum(1 for x in state['items'].values() if not x.get('source'))})); return 0
@@ -205,4 +249,7 @@ def main():
         r = subprocess.run(['node', str(HERE / 'node_modules/wrangler/bin/wrangler.js'), 'deploy', '--config', str(out / 'wrangler.json')], env=dict(os.environ, WRANGLER_SEND_METRICS='false'), capture_output=True, timeout=120)
     if r.returncode: print('chapter images: publication failed, will retry'); return 1
     state['dirty'] = False; state['published'] = now; save(data / 'chapter-images.json', state); print(json.dumps({'chapterImagesPublished': total})); return 0
-if __name__ == '__main__': raise SystemExit(main())
+if __name__ == '__main__':
+    try: code = main()
+    except Exception as e: print('chapter images:', type(e).__name__); code = 1  # el registro es público: nunca direcciones
+    raise SystemExit(code)

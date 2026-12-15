@@ -55,4 +55,31 @@ class Own(unittest.TestCase):
             self.assertEqual(j['propias']['serie']['4'], ''); self.assertTrue((pathlib.Path(t) / f"o/assets/n/serie-3-{j['propias']['serie']['3']}.webp").exists()); self.assertNotIn('5', j['propias']['serie'])
             st, n = c.work(d, 1001, wanted=None, own=get); self.assertEqual((n, len(st['own'])), (0, 2))  # el editor no responde: nada cambia
             st, n = c.work(d, 1002, wanted={'serie/4': ''}, own=get); self.assertEqual((n, list(st['own'])), (1, ['serie/4'])); self.assertFalse((d / 'chapter-images-own/serie/3.webp').exists())
+class Attacks(unittest.TestCase):
+    def test_trap_page_is_fast(self):
+        import time
+        t = time.time(); fr.unpack("}('" * 400_000); fr.unpack("}('" + 'x ' * 100_000 + "',62,1,'" + 'w' * 100_000 + "'.split('|')"); self.assertLess(time.time() - t, 2)
+        self.assertEqual(fr.unpack("eval(function(p,a,c,k,e,d){}('0://1.2/3.4',5,5,'https|a|com|x|jpg'.split('|')))"), 'https://a.com/x.jpg')
+    def test_images(self):
+        from PIL import Image
+        def enc(size, kind): b = io.BytesIO(); Image.new('L', size).save(b, kind); return b.getvalue()
+        self.assertIsNone(fr.opened(enc((12000, 12000), 'PNG'))); self.assertIsNone(fr.opened(enc((700, 400), 'TIFF'))); self.assertIsNotNone(fr.opened(enc((700, 400), 'PNG')))
+    def test_redirects_and_cuts(self):
+        import http.client, urllib.request
+        q = urllib.request.Request('https://voe.sx/e/a')
+        for bad in ('http://voe.sx/', 'https://127.0.0.1/', 'https://localhost/', 'https://[::1]/', 'https://169.254.169.254/latest', 'ftp://a.com/'):
+            with self.assertRaises(ValueError, msg=bad): c.Safe().redirect_request(q, None, 302, '', {}, bad)
+        self.assertIsNotNone(c.Safe().redirect_request(q, None, 302, '', {}, 'https://otro.com/e/a')); old = c.OPEN
+        def cut(*a, **k): raise http.client.IncompleteRead(b'')
+        try: c.OPEN = cut; self.assertIsNone(c.web('https://voe.sx/e/a')); self.assertIsNone(c.own_list())
+        finally: c.OPEN = old
+    def test_box(self):
+        from PIL import Image
+        b = io.BytesIO(); Image.new('RGB', (320, 180), (9, 99, 199)).save(b, 'WEBP'); good = b.getvalue(); sha = hashlib.sha256(good).hexdigest(); js = b'<script>alert(1)</script>'; u = 'https://jkanime.net/%s/%d/'
+        with tempfile.TemporaryDirectory() as t:
+            d, x = pathlib.Path(t) / 'd', pathlib.Path(t) / 'x'; d.mkdir(); (x / 'chapter-images/serie').mkdir(parents=True); (x / 'chapter-images/serie/1.webp').write_bytes(good); (x / 'chapter-images/serie/2.webp').write_bytes(js)
+            items = {u % ('serie', 1): {'seen': 5, 'tries': 1, 'last': 6, 'source': 'voe', 'sha': sha, 'extra': 'x'}, u % ('serie', 2): {'seen': 5, 'source': 'voe', 'sha': hashlib.sha256(js).hexdigest()}, u % ('serie', 3): {'seen': 5, 'source': 'voe', 'sha': sha}, u % ('../../fuera', 4): {'seen': 5, 'source': 'voe', 'sha': sha}, u % ('serie', 5): {'seen': 5, 'source': 'raro', 'sha': sha}}
+            (x / 'chapter-images.json').write_text(json.dumps({'items': items, 'dirty': True, 'published': 3, 'own': {'../../x/1': [sha, sha], 'serie/9': ['', '']}, 'otra': 1})); c.bring(d, x); st = json.loads((d / 'chapter-images.json').read_text())
+            self.assertEqual({k for k, v in st['items'].items() if v.get('source')}, {u % ('serie', 1)}); self.assertEqual(st['own'], {'serie/9': ['', '']}); self.assertNotIn('otra', st); self.assertNotIn('extra', st['items'][u % ('serie', 1)])
+            self.assertEqual([f.name for f in d.rglob('*') if f.is_file()].count('1.webp'), 1); self.assertFalse((d / 'chapter-images/serie/2.webp').exists()); self.assertEqual(c.site(d, st, pathlib.Path(t) / 'o'), 1)
 if __name__ == '__main__': unittest.main()

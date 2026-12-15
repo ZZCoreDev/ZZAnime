@@ -174,7 +174,7 @@ jobs:
           ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
         run: python3 web_push_feed.py
       # 15/12/2026 (Robin): imagen propia de cada capítulo nuevo. Si falla, la vuelta de capítulos sigue igual.
-      # La búsqueda abre páginas e imágenes de fuera: va sin ningún secreto. La llave de Cloudflare solo entra en el paso que publica.
+      # La búsqueda abre páginas e imágenes de fuera: va como otro usuario, sin acceso a ninguna llave (chapter_isolated.sh). La llave de Cloudflare solo entra en el paso que publica.
       - name: Buscar la imagen de los capítulos nuevos
         if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         continue-on-error: true
@@ -184,9 +184,7 @@ jobs:
           ZZ_DATA: ${{ github.workspace }}/data/state
         run: |
           python3 chapter_images.py --pending || exit 0
-          python3 -m pip install --quiet --only-binary :all: numpy==2.3.5 pillow==13.0.0
-          python3 test_chapter_images.py
-          python3 chapter_images.py
+          bash chapter_isolated.sh
       - name: Publicar las imágenes de capítulos nuevos
         if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         continue-on-error: true
