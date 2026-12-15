@@ -20,13 +20,13 @@ def sin_lados(im):
     if not(22<=a<=75 and 22<=b<=75 and abs(a-b)<=6 and abs(g[:,0].mean()-g[:,-1].mean())<6):return im
     return im.crop((round((a+2)/320*im.width),round(.02*im.height),round((318-b)/320*im.width),round(.98*im.height)))
 def encuadre(im,w=320,h=180,zona=None):
-    """zona: (arriba, abajo) en tanto por uno, para dejar fuera una línea de subtítulos."""
+    """zona: (arriba, abajo[, derecha]) en tanto por uno, para dejar fuera una línea de subtítulos o el logo del borde."""
     im=im.convert('RGB')
     a=np.asarray(im.convert('L'),dtype='int16') # quita franjas negras de los bordes
     f=np.where(np.percentile(a,97,axis=1)>24)[0];c=np.where(np.percentile(a,97,axis=0)>24)[0]
     if len(f)>a.shape[0]*.5 and len(c)>a.shape[1]*.5:im=im.crop((int(c[0]),int(f[0]),int(c[-1])+1,int(f[-1])+1))
     im=sin_lados(im)
-    if zona:im=im.crop((0,round(im.height*zona[0]),im.width,round(im.height*zona[1])))
+    if zona:im=im.crop((0,round(im.height*zona[0]),round(im.width*(zona[2] if len(zona)>2 else 1)),round(im.height*zona[1])))
     return ImageOps.fit(im,(w,h),Image.LANCZOS,centering=(.5,.35))
 def huella(im):
     a=np.asarray(im.convert('L').resize((17,16),Image.BILINEAR),dtype='int16');return (a[:,1:]>a[:,:-1]).ravel()
@@ -76,24 +76,36 @@ def motivo(m,oficial=False):
     if m['color']>92:return 'chillona'
     return 'letras' if m['letras'] else ''
 JK=(.07,.80) # en JK siempre fuera la marca de la esquina y la franja de subtítulos
+def logo(v):
+    """Logo amarillo de JK entrando por el borde derecho, siempre a la misma altura (imagen ya encuadrada en 320x180)."""
+    a=np.asarray(v,dtype='int16')[108:145,-4:];c=((a[...,0]>200)&(a[...,1]>190)&(a[...,2]<110)).mean(1)>.5
+    return 4<=c.sum()<=22
 def elegir(im,oficial=False):
     """(zona, medidas, motivo)"""
-    z=None if oficial else JK;m=medir(im,z);q=motivo(m,oficial)
+    z=None if oficial else JK
+    if not oficial and logo(encuadre(im,zona=z)):z=(*JK,.92)
+    m=medir(im,z);q=motivo(m,oficial)
     if oficial and not q:
         # subtítulo pegado en la imagen: si está solo abajo se recorta por encima; si no se puede, no vale (créditos, carteles)
-        T=[l for l in lineas(encuadre(im)) if l[0]>=9 or l[0]>=5 and l[1]>=285 and abs((l[3]+l[4])/2-320)<40]
+        T=[l for l in lineas(encuadre(im))+(lineas(encuadre(im,640,360)) if im.width>=600 else []) if l[0]>=9 or l[0]>=5 and l[1]>=285 and abs((l[3]+l[4])/2-320)<40]
         if T:
             z=(0,(min(l[1] for l in T)-T[0][2]-6)/360)
             if z[1]<.68:return z,m,'letras'
-            m=medir(im,z);q=motivo(m,True) or ('letras' if any(l[0]>=9 for l in lineas(encuadre(im,zona=z))) else '')
+            m=medir(im,z);q=motivo(m,True) or ('letras' if any(l[0]>=9 for l in lineas(encuadre(im,640,360,zona=z))) else '')
     return z,m,q
 def lineas(v):
     """Líneas de letra pequeña y blanca (subtítulos, créditos): [letras seguidas, fila, alto, desde, hasta] en 640x360."""
-    im=v.resize((640,360),Image.LANCZOS);c=np.asarray(im,dtype='int16');g=im.convert('L');x=np.asarray(g,dtype='int16');b=np.asarray(g.filter(ImageFilter.BoxBlur(6)),dtype='int16');out=[]
-    mask=(x>b+45)&(x>195)&(c.max(2)-c.min(2)<60)
+    im=v.resize((640,360),Image.LANCZOS);c=np.asarray(im,dtype='int16');g=im.convert('L');x=np.asarray(g,dtype='int16');b=np.asarray(g.filter(ImageFilter.BoxBlur(6)),dtype='int16');croma=c.max(2)-c.min(2)
+    out=renglones((x>b+45)&(x>195)&(croma<60),range(8,356,4))
+    # subtítulo en gris o más apagado: solo se busca abajo y centrado
+    for m,k in (((x>b+32)&(x>140)&(croma<45),8),((x>b+30)&(c[...,0]>190)&(c[...,1]>165)&(c[...,2]<150),8)): # gris · amarillo
+        m[:268]=False;out+=[l for l in renglones(m,range(276,356,4)) if l[0]>=k and abs((l[3]+l[4])/2-320)<45]
+    return out
+def renglones(mask,filas):
+    out=[]
     if mask.mean()>.15:return out
     p=[q for q in piezas(mask) if 5<=q[0]<=34 and 2<=q[1]<=40 and q[4]>=8 and .2<q[4]/(q[0]*q[1])<.9]
-    for y in range(8,356,4):
+    for y in filas:
         r=sorted((q for q in p if abs(q[2]-y)<=4),key=lambda q:q[3])
         if len(r)<5:continue
         h=np.median([q[0] for q in r]);t=[]
