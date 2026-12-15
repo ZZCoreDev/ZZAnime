@@ -173,6 +173,29 @@ jobs:
           # 10/12 (Robin): el editor cifra y manda los avisos; misma llave de la nube. Nunca se imprime.
           ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
         run: python3 web_push_feed.py
+      # 15/12/2026 (Robin): imagen propia de cada capítulo nuevo. Si falla, la vuelta de capítulos sigue igual.
+      # La búsqueda abre páginas e imágenes de fuera: va sin ningún secreto. La llave de Cloudflare solo entra en el paso que publica.
+      - name: Buscar la imagen de los capítulos nuevos
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+        run: |
+          python3 chapter_images.py --pending || exit 0
+          python3 -m pip install --quiet --only-binary :all: numpy==2.3.5 pillow==13.0.0
+          python3 test_chapter_images.py
+          python3 chapter_images.py
+      - name: Publicar las imágenes de capítulos nuevos
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ZZ_CLOUDFLARE_TOKEN }}
+        run: python3 chapter_images.py --publish
       - name: Guardar avances y reintentos sin repetir capítulos
         if: always() && inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         working-directory: data
