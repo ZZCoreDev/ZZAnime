@@ -194,6 +194,26 @@ jobs:
           ZZ_DATA: ${{ github.workspace }}/data/state
           CLOUDFLARE_API_TOKEN: ${{ secrets.ZZ_CLOUDFLARE_TOKEN }}
         run: python3 chapter_images.py --publish
+      # 21/12/2026 (Robin): fondo ancho de cada serie nueva para su ficha. Si falla, la vuelta de capítulos sigue igual.
+      - name: Buscar el fondo de las series nuevas
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 4
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+        run: |
+          python3 series_backdrops.py --pending || exit 0
+          bash backdrops_isolated.sh
+      - name: Publicar los fondos de series nuevas
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ZZ_CLOUDFLARE_TOKEN }}
+        run: python3 series_backdrops.py --publish
       - name: Guardar avances y reintentos sin repetir capítulos
         if: always() && inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         working-directory: data
