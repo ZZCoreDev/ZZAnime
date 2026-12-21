@@ -46,9 +46,11 @@ jobs:
         run: |
           W=../hourly/node_modules/wrangler/bin/wrangler.js
           derive() { python3 -c "import hmac,hashlib,os,sys;print(hmac.new(os.environ['ZZ_COLLECTOR_KEY'].encode(),('zzanime-ayuda/'+sys.argv[1]).encode(),hashlib.sha256).hexdigest())" "$1"; }
-          node "$W" deploy
-          derive help-key | node "$W" secret put HELP_KEY
-          derive salt | node "$W" secret put SALT
+          # 21/12 (seguridad): wrangler no recibe la llave del recopilador, solo lo que se le pasa por la entrada.
+          w() { env -u ZZ_COLLECTOR_KEY node "$W" "$@"; }
+          w deploy
+          derive help-key | w secret put HELP_KEY
+          derive salt | w secret put SALT
       - name: Comprobar que responde y lee el canal firmado
         env:
           ZZ_COLLECTOR_KEY: ${{ secrets.ZZ_COLLECTOR_KEY }}

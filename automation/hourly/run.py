@@ -42,6 +42,10 @@ def command(args,**kw):return subprocess.run(args,check=True,capture_output=True
 # 8/12/2026 (Robin): one passing Cloudflare error failed the whole round (run 48159651531) and its reason was lost. The upload
 # is the same every time, so it is safe to repeat. This log is PUBLIC: only known codes and words are printed, never wrangler's text.
 DEPLOY_WAITS=(20,60)
+# 21/12 (seguridad): wrangler is other people's code. It gets only what it needs to deploy, never the signing keys, the
+# channel, collector, editor or help keys, nor the GitHub token (the channel key goes in its own file, as before).
+DEPLOY_ENV=('PATH','HOME','TMPDIR','TEMP','TMP','LANG','LC_ALL','CI','SYSTEMROOT','USERPROFILE','APPDATA','LOCALAPPDATA','NODE_EXTRA_CA_CERTS','CLOUDFLARE_API_TOKEN')
+def deploy_env(env):return {**{k:v for k,v in env.items() if k.upper() in DEPLOY_ENV},'WRANGLER_SEND_METRICS':'false'}
 DEPLOY_WORDS=('ECONNRESET','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','fetch failed','timed out','Bad Gateway','Service Unavailable','Gateway Timeout','Internal Server Error','Too Many Requests','Authentication error','malformed response')
 def deploy_reason(error):
  text=str(getattr(error,'stdout','') or '')+'\n'+str(getattr(error,'stderr','') or '')
@@ -426,7 +430,7 @@ def run_collection(work):
    # 9/11: the cloud key is a Cloudflare SECRET (not a plain variable visible in the dashboard); file outside site/, never published.
    secrets=[]
    if os.environ.get('ZZ_CHANNEL_KEY'):put(tmp/'channel-secrets.json',raw({'CLOUD_KEY':os.environ['ZZ_CHANNEL_KEY']}));secrets=['--secrets-file',str(tmp/'channel-secrets.json')]
-   deploy_channel(['node',str(cli),'deploy','--config',str(site/'wrangler.json'),*secrets],env=dict(os.environ,WRANGLER_SEND_METRICS='false'))
+   deploy_channel(['node',str(cli),'deploy','--config',str(site/'wrangler.json'),*secrets],env=deploy_env(os.environ))
    for verification_attempt in range(13):
     try:
      remote=json.loads(command(['java','-cp',cp,'tv.jkanime.web.CloudVerify',str(assets),str(tmp/'key.der'),str(tmp/('remote-cache-'+str(verification_attempt))),BASE,str(old)]))

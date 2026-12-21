@@ -67,6 +67,11 @@ class DeployRetry(unittest.TestCase):
   return result,calls,pauses,out.getvalue()
  def test_first_try(self):
   result,calls,pauses,out=self.attempt(0);self.assertEqual((result,len(calls),pauses,out),('ok',1,[],''))
+ def test_wrangler_gets_only_its_own_key(self):
+  import run
+  env=run.deploy_env({'PATH':'/bin','HOME':'/h','CLOUDFLARE_API_TOKEN':'t','ZZ_SIGNING_KEY':'x','ZZ_SIGNING_KEY_V2':'x','ZZ_CHANNEL_KEY':'x','ZZ_COLLECTOR_KEY':'x','ZZ_EDITOR_CLOUD_KEY':'x','ZZ_HELP_KEY':'x','GH_TOKEN':'x','GITHUB_TOKEN':'x','ACTIONS_RUNTIME_TOKEN':'x'})
+  self.assertEqual(env,{'PATH':'/bin','HOME':'/h','CLOUDFLARE_API_TOKEN':'t','WRANGLER_SEND_METRICS':'false'})
+  source=(run.W/'run.py').read_text(encoding='utf-8');self.assertIn('*secrets],env=deploy_env(os.environ))',source)
  def test_passing_error_is_retried(self):
   result,calls,pauses,out=self.attempt(2);self.assertEqual((result,len(calls),pauses),('ok',3,[20,60]));self.assertTrue(all(c==(['node','x','deploy'],{'env':{'K':'V'}}) for c in calls))
  def test_lasting_error_still_fails(self):

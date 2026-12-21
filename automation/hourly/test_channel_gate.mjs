@@ -132,3 +132,7 @@ async function rotationCheck(CHECK,RESET){
  isOwner=false;assert.equal(await go({'X-ZZ-App':'m254'}),410,'la app de hoy sigue sin series enteras');
  assert.equal((await H(new Request('https://respaldo.zzanime.uk'+file),{ASSETS:pub,REQUIRE_SESSION:'true'},net)).status,401,'sin sesión');
  R();resetVersionCache();console.log('editor del dueño con versión obligatoria OK');}
+// 21/12 (seguridad): los envíos se leen con tope; uno sin fin se corta enseguida.
+{const {textUpTo}=await import('./channel_gate.mjs');const req=body=>new Request('https://x.invalid/',{method:'POST',body,duplex:'half'});
+ assert.equal(await textUpTo(req('ñ=1'),10),'ñ=1');assert.equal(await textUpTo(req('a'.repeat(11)),10),null);assert.equal(await textUpTo(new Request('https://x.invalid/'),10),'');
+ let sent=0;const endless=new ReadableStream({pull(c){sent++;c.enqueue(new Uint8Array(4096));}});assert.equal(await textUpTo(req(endless),10000),null);assert.ok(sent<20);console.log('envíos con tope OK');}

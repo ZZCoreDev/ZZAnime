@@ -7,6 +7,10 @@ import {requiredVersions,versionAllows} from './app_version.mjs';
 import {deviceCheck} from './device_sig.mjs';
 import {kindOf,note} from './vigia.mjs';
 export {Quota} from './quota.mjs';
+// 21/12 (seguridad): a body is read with its limit (null = too big), never whole first and measured afterwards.
+export async function textUpTo(request,limit){if(!request.body)return '';const reader=request.body.getReader(),parts=[];let total=0;
+ for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>limit){await reader.cancel().catch(()=>{});return null;}parts.push(value);}
+ const all=new Uint8Array(total);let at=0;for(const p of parts){all.set(p,at);at+=p.length;}return new TextDecoder().decode(all);}
 const ISSUER='https://zavtyglqhcfriqnnukqw.supabase.co/auth/v1',JWKS=ISSUER+'/.well-known/jwks.json';
 const PUBLIC=/^\/(?:(?:voe|extra|latino)\/)?channel(?:-v2)?\.json$/; // 23/11: channel-v2.json = same payload, new key
 // 9/11: the editor's link-health view (owner_files.py), only for the editor owner with authenticator (zz_editor_access).
@@ -115,7 +119,7 @@ async function humanRoute(request,env,fetcher){
  const ip=request.headers.get('CF-Connecting-IP')||'';
  if(env.CHANNEL_LIMIT&&ip){const {success}=await env.CHANNEL_LIMIT.limit({key:'h:'+ip});if(!success)return answer({ok:false,error:'slow_down'},429);}
  if(request.method==='GET')return answer({ok:await hcaptchaPassed({QUOTA:env.QUOTA},new URL(request.url).searchParams.get('n')||'')});
- let form;try{const text=await request.text();if(text.length>10000)return answer({ok:false},413);form=new URLSearchParams(text);}catch{return answer({ok:false},400);}
+ let form;try{const text=await textUpTo(request,10000);if(text===null)return answer({ok:false},413);form=new URLSearchParams(text);}catch{return answer({ok:false},400);}
  const nonce=form.get('n')||'',token=form.get('t')||'';if(!/^[a-f0-9]{32}$/.test(nonce))return answer({ok:false},400);
  if(!await hcaptchaVerify(env,token,ip,fetcher))return answer({ok:false});
  return answer({ok:await hcaptchaMark(env,nonce)});
@@ -161,7 +165,7 @@ async function inner(request,env,fetcher,web=false){
     const q=new URL(request.url).search,m=q.match(/^\?user=([0-9a-f-]{36})$/);if(q&&!m)return deny(400,'query');
     const r=await ownerCounter(env,m?'/admin/user?u='+m[1]:'/admin/state');return answer(r.body,r.status);}
    if(!recentTotp(request))return deny(401,'reauth');
-   const text=await request.text();if(text.length>2048)return deny(413,'too_large');let a;try{a=JSON.parse(text);}catch{return deny(400,'json');}
+   const text=await textUpTo(request,2048);if(text===null)return deny(413,'too_large');let a;try{a=JSON.parse(text);}catch{return deny(400,'json');}
    const plan=adminPath(a);if(!plan)return deny(400,'action');const r=await ownerCounter(env,plan);if(a.action==='set')resetOwnerConf();
    return answer({...r.body,apply:r.status===200?plan:null},r.status);}catch{return deny(503,'quota');}}
  if(path.startsWith('/owner/')){if(!OWNER.test(path))return deny(404,'not_found');if(!await owner(request,fetcher))return deny(403,'owner');const r=await env.ASSETS.fetch(request);return new Response(r.body,{status:r.status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});}

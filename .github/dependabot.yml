@@ -1,12 +1,15 @@
 # 24/11/2026 (Robin): GitHub vigila las piezas de la nube y prepara sus actualizaciones cada lunes (muchos avisos de
 # Aikido venían de piezas viejas). Las pruebas están en .github/workflows/actualizaciones.yml: las pequeñas que pasan
 # las pruebas se integran solas; las grandes esperan a que Robin las apruebe.
+# 21/12/2026 (seguridad): una versión nueva espera 7 días antes de proponerse; si sale una con trampa, da tiempo a que la
+# retiren. Los arreglos de seguridad que avisa GitHub no esperan.
 # 30/11/2026 (Robin): retirado el doblaje (automation/dubbing), que no se usaba; ya no se vigila pip.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid}
+    cooldown: {default-days: 7}
     groups:
       acciones: {patterns: ["*"], update-types: [minor, patch]}
     open-pull-requests-limit: 3
@@ -14,6 +17,7 @@ updates:
   - package-ecosystem: npm
     directories: [/automation/hourly, /automation/playback-probe]
     schedule: {interval: weekly, day: monday, time: "06:00", timezone: Europe/Madrid}
+    cooldown: {default-days: 7}
     groups:
       nube-pequenas: {patterns: ["*"], update-types: [minor, patch]}
     open-pull-requests-limit: 5
