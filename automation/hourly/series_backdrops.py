@@ -1,6 +1,7 @@
 """21/12/2026 (Robin): cada serie nueva consigue sola su fondo ancho para la ficha, en la nube y sin PC.
 
 AniList (id del mapa o título exacto, una sola coincidencia) → ani.zip → «Fanart» de TheTVDB (≥1280 de ancho, apaisada) → WebP 1280.
+22/12 (Robin, Fool Night): si no hay Fanart, la imagen panorámica de la propia ficha de AniList (≥1200×380), sin agrandarla.
 Series subidas de tono (adulta, Ecchi/Hentai o mucho desnudo): sin fondo, se queda la portada. Sin fondo aún: se reintenta cada
 semana 8 veces y luego cada mes. Los 3.761 fondos del PC y los 125 retirados van en backdrops-done.json y no se tocan.
 Estado: series-backdrops.json y series-backdrops/<serie>.webp. Se publica en el Worker zzanime-fondos-nuevos (sin dirección
@@ -14,6 +15,7 @@ import hashlib, http.client, io, json, os, pathlib, re, subprocess, sys, tempfil
 HERE = pathlib.Path(__file__).resolve().parent
 SLUG = re.compile(r'^https://jkanime\.net/([a-z0-9-]{1,160})/$')
 FANART = re.compile(r'^https://artworks\.thetvdb\.com/[A-Za-z0-9/._-]{1,300}\.(?:jpe?g|png|webp)$')
+BANNER = re.compile(r'^https://s[1-4]\.anilist\.co/file/anilistcdn/media/anime/banner/[A-Za-z0-9._-]{1,120}\.(?:jpe?g|png|webp)$')
 WORKER, ACCOUNT = 'zzanime-fondos-nuevos', '3407d07c06229321d34863cf0fdac02d'
 PER_RUN, EVERY, WEEK, MONTH = 6, 30 * 60, 7 * 86400, 30 * 86400
 NET = (OSError, ValueError, http.client.HTTPException)
@@ -30,7 +32,7 @@ def read(path, default):
 def save(path, value):
     t = path.with_suffix('.tmp'); t.write_text(json.dumps(value, ensure_ascii=False, sort_keys=True), encoding='utf-8'); t.replace(path)
 def fetch(url, data=None, limit=8_000_000):
-    if not (url == 'https://graphql.anilist.co' and data or url.startswith('https://api.ani.zip/mappings?anilist_id=') or FANART.match(url)): return None
+    if not (url == 'https://graphql.anilist.co' and data or url.startswith('https://api.ani.zip/mappings?anilist_id=') or FANART.match(url) or BANNER.match(url)): return None
     h = {'User-Agent': 'ZZAnime-Data/1', 'Accept': 'application/json' if data or 'ani.zip' in url else 'image/*', 'Content-Type': 'application/json'}
     try:
         time.sleep(.7)
@@ -84,6 +86,20 @@ def backdrop(anilist_id, get=fetch):
             o = io.BytesIO(); im.convert('RGB').resize((1280, round(1280 * h / w)), Image.LANCZOS).save(o, 'WEBP', quality=80, method=5); return o.getvalue()
         except Exception: continue
     return None
+def banner(anilist_id, get=fetch):
+    """WebP de la panorámica de AniList (como mucho 1900×720), o None."""
+    try: u = json.loads(get('https://graphql.anilist.co', json.dumps({'query': 'query($i:Int){Media(id:$i,type:ANIME){bannerImage}}', 'variables': {'i': int(anilist_id)}}).encode()) or b'{}')['data']['Media']['bannerImage']
+    except (ValueError, KeyError, TypeError): return None
+    if not BANNER.match(u or '') or u in set(read(HERE / 'backdrops-blocked.json', [])): return None
+    from PIL import Image, ImageStat
+    Image.MAX_IMAGE_PIXELS = 40_000_000
+    try:
+        im = Image.open(io.BytesIO(get(u) or b'')); im.load(); w, h = im.size
+        if w < 1200 or h < 380 or not 1.6 < w / h < 5.2: return None
+        c = min(w, round(h * 16 / 9))  # lo que se verá en la tarjeta: si es un color liso, no vale
+        if ImageStat.Stat(im.convert('L').crop(((w - c) // 2, 0, (w + c) // 2, h)).resize((160, 90))).stddev[0] < 14: return None
+        k = min(1, 1900 / w, 720 / h); o = io.BytesIO(); im.convert('RGB').resize((round(w * k), round(h * k)), Image.LANCZOS).save(o, 'WEBP', quality=80, method=5); return o.getvalue()
+    except Exception: return None
 def work(data, now, get=fetch):
     state = read(data / 'series-backdrops.json', {'items': {}}); ids = read(HERE / 'chapter-anilist.json', {}); new = 0
     for s, t, y in read(data / 'candidates.json', []):
@@ -91,7 +107,7 @@ def work(data, now, get=fetch):
         i, bad = anilist(s, t, y, ids, get)
         if i and bad: x['state'] = 'delicada'
         elif i:
-            b = backdrop(i, get)
+            b = backdrop(i, get) or banner(i, get)
             if b:
                 (data / 'series-backdrops').mkdir(exist_ok=True); (data / 'series-backdrops' / f'{s}.webp').write_bytes(b)
                 x.update(state='ok', sha=hashlib.sha256(b).hexdigest()); state['dirty'] = True; new += 1

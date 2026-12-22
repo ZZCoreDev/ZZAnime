@@ -2,8 +2,10 @@
 import io, json, pathlib, tempfile, time, unittest
 from PIL import Image
 import series_backdrops as B
-def jpg(w, h):
-    o = io.BytesIO(); Image.new('RGB', (w, h), (90, 40, 20)).save(o, 'JPEG'); return o.getvalue()
+def jpg(w, h, liso=False):
+    im = Image.new('RGB', (w, h), (90, 40, 20))
+    if not liso: im.paste((250, 240, 200), (w // 2, 0, w, h))
+    o = io.BytesIO(); im.save(o, 'JPEG'); return o.getvalue()
 FAN = 'https://artworks.thetvdb.com/banners/series/1/backgrounds/a.jpg'
 def media(i, title, adult=False, genres=(), nudity=0, year=2026):
     return {'id': i, 'isAdult': adult, 'genres': list(genres), 'tags': [{'name': 'Nudity', 'rank': nudity}], 'title': {'romaji': title, 'english': None, 'native': None}, 'synonyms': [], 'startDate': {'year': year}}
@@ -28,6 +30,16 @@ class T(unittest.TestCase):
         self.assertIsNone(B.backdrop(5, net([], jpg(1000, 562))))
         self.assertIsNone(B.backdrop(5, net([], jpg(1920, 400))))
         self.assertIsNone(B.backdrop(5, net([], jpg(1920, 1080), fan='http://evil/a.jpg')))
+    def test_banner_when_no_fanart(self):
+        u = 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/5-abc.jpg'
+        def get(img, url=u): return lambda x, d=None: json.dumps({'data': {'Media': {'bannerImage': url}}}).encode() if 'graphql' in x else img if x == url else None
+        b = B.banner(5, get(jpg(1900, 400))); self.assertEqual(Image.open(io.BytesIO(b)).size, (1900, 400)); self.assertTrue(b[:4] == b'RIFF')
+        for g in (get(jpg(900, 200)), get(jpg(1900, 400, True)), get(b'x'), get(jpg(1900, 400), 'http://evil/a.jpg'), get(None, None)): self.assertIsNone(B.banner(5, g))
+        box = pathlib.Path(tempfile.mkdtemp()); B.save(box / 'candidates.json', [['uno', 'Uno', 2026]])
+        def todo(x, d=None):
+            if 'ani.zip' in x: return b'{"images":[]}'
+            return net([media(5, 'Uno')])(x, d) if d and b'bannerImage' not in d else get(jpg(1900, 400))(x, d)
+        B.work(box, 1, todo); self.assertEqual(B.read(box / 'series-backdrops.json', {})['items']['uno']['state'], 'ok')
     def test_round_trip_and_retry(self):
         d, box, now = pathlib.Path(tempfile.mkdtemp()), pathlib.Path(tempfile.mkdtemp()), int(time.time())
         B.save(box / 'candidates.json', [['uno', 'Uno', 2026], ['dos', 'Dos', 2026]])
