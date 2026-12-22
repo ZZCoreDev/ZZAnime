@@ -58,5 +58,6 @@ class ExtraOptionsTests(unittest.TestCase):
 # 11/12/2026: run here too, in both cloud tasks (hourly and renewal).
 from test_kept_links import Kept
 from test_owner_files import OwnerFiles
+from test_mega_otras import MegaOtras
 
 if __name__=='__main__':unittest.main()

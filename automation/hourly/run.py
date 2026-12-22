@@ -93,7 +93,7 @@ def audit_options(cp,episodes):
  if set(approved)!=set(queries):raise ValueError('Incomplete real app option validation')
  return approved
 
-def build(state,approved,now,allow_voe=False,plays=None,marks=None,dead=None,mega_alive=None,suspect=None,kept=None):
+def build(state,approved,now,allow_voe=False,plays=None,marks=None,dead=None,mega_alive=None,suspect=None,kept=None,otras=None):
  rows={}
  for url,ep in state['episodes'].items():
   parent=url.rsplit('/',2)[0]+'/'
@@ -110,6 +110,10 @@ def build(state,approved,now,allow_voe=False,plays=None,marks=None,dead=None,meg
   if kept is not None and ep.get('kept'):
    import kept_links
    options=kept_links.add(options,seen,ep,kept,approved)
+  # 22/12/2026 (Robin): a living Mega before the chapter's deleted one (mega_otras.py).
+  if otras:
+   import mega_otras
+   options=mega_otras.add(options,seen,url,otras,approved)
   downloads=[x for x in ep.get('downloads',[]) if x.get('name')=='Mega' and x.get('family')=='mega' and re.fullmatch(r'https://(?:www\.)?mega\.nz/(?:#![A-Za-z0-9_-]{8}![A-Za-z0-9_-]{43}|file/[A-Za-z0-9_-]{8}#[A-Za-z0-9_-]{43})',x.get('url','')) and sha((x['name']+'\0'+x['url']).encode()) not in (dead or ())][:8]
   # Extra families for móvil 92+/TV 116+, only next to at least one regular option (older apps drop empty options).
   import extra_options
@@ -333,8 +337,9 @@ def run_collection(work):
  with tempfile.TemporaryDirectory() as tmp:
   tmp=Path(tmp)
   if cp is None:cp=compile_java(work/'classes')
-  import kept_links
-  approved=audit_options(cp,list(state['episodes'].values())+kept_links.queries(state))
+  import kept_links,mega_otras
+  otras=mega_otras.load(D)
+  approved=audit_options(cp,list(state['episodes'].values())+kept_links.queries(state)+mega_otras.queries(otras))
   if '--publish' in sys.argv and not proof:
    try:print(json.dumps({'keptLinks':kept_links.check(D,state)}))
    except Exception as error:print(json.dumps({'keptLinksError':type(error).__name__}))  # public log: never the text, it could carry a link
@@ -347,7 +352,7 @@ def run_collection(work):
   if '--publish' in sys.argv and not proof:
    try:print(json.dumps({'megaCheck':mega_check.check(D,state)}))
    except Exception as error:print(json.dumps({'megaCheckError':type(error).__name__+': '+str(error)[:120]}))
-  index,files=build(state,approved,now,plays=play_votes.load(D,now=now),marks=skip_marks.load(D,now=now),dead=excluded_keys(D),mega_alive=mega_check.alive(D),suspect=suspect_keys(D) if link_health_checks() else None,kept=kept_links.load(D))
+  index,files=build(state,approved,now,plays=play_votes.load(D,now=now),marks=skip_marks.load(D,now=now),dead=excluded_keys(D),mega_alive=mega_check.alive(D),suspect=suspect_keys(D) if link_health_checks() else None,kept=kept_links.load(D),otras=otras)
   _res=locals().get('result') or {}
   if proof and (len(index['series'])!=2 or sum(x['episodes'] for x in index['series'].values())<2):raise ValueError('Two-series proof incomplete; do not activate: '+json.dumps({'index':{k:v.get('episodes') for k,v in index['series'].items()},'collected':{u.split('/')[-3]+'/'+u.split('/')[-2]:sorted({str(p.get('name'))+('' if approved.get(sha((p['name']+chr(0)+l).encode())) else ':no') for p in e.get('providers',[]) for l in p.get('links',[])}) for u,e in state['episodes'].items()},'source':{k:_res.get(k) for k in ('held','primary','requests','cacheHits')},'sources':public_diagnostics(_res.get('errors'),_res.get('diagnostics'),lambda k:'psyren' in k or 'dark-summoner' in k)},ensure_ascii=False))  # sin enlaces (registro público)
   public=(W/'public-key.der').read_bytes()

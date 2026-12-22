@@ -3,6 +3,7 @@ from pathlib import Path
 import datetime,gzip,hmac,json,os,re,subprocess,sys,tempfile
 from archive_state import load,save,merge,stamp
 import run as pipeline
+import mega_otras
 from extra_channel import JK_NEWS_FOLDER
 
 JK_FAMILIES={'mega','streamwish','vidhide','mixdrop','mp4upload','streamtape','filemoon'}
@@ -72,6 +73,9 @@ def main(publish=False,pc=False):
         raise ValueError('Import batch differs from the authorized SHA-256')
     batch=json.loads(gzip.decompress(raw_batch) if pc else raw_batch)
     check_batch(batch)
+    # 22/12/2026 (Robin): living Mega links for chapters whose own one was deleted; they never touch the chapter's record.
+    megas=batch.get('megaOtras') or {} if pc else {}
+    mega_otras.check_rows(megas)
     current=load(folder)
     before={url:ep['observedAt'] for url,ep in current['episodes'].items()};now=datetime.datetime.now(datetime.timezone.utc)
     side_folder=folder/JK_NEWS_FOLDER
@@ -79,6 +83,7 @@ def main(publish=False,pc=False):
     side_incoming={'episodes':{},'listings':{}}
     with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
         cp=pipeline.compile_java(Path(temp)/'classes');queries={pipeline.sha((p['name']+'\0'+u).encode()):{'name':p['name'],'url':u} for ep in batch['state']['episodes'].values() for p in ep.get('providers',[]) for u in p.get('links',[])}
+        queries.update({mega_otras.key(r['url']):{'name':mega_otras.NAME,'url':r['url']} for r in megas.values() if isinstance(r,dict) and r.get('url')})
         output=pipeline.command(['java','-cp',cp,'tv.jkanime.web.RuntimeOptionAudit'],input='\n'.join(json.dumps(v) for v in queries.values()))
         approved={r['key']:r['approved'] for r in map(json.loads,output.splitlines())}
         if pc:
@@ -96,6 +101,9 @@ def main(publish=False,pc=False):
         held.update(side_held)
         reused+=side_reused
     imported=incoming['episodes'].keys()|side_incoming['episodes'].keys()
+    if megas:
+        mega_changed,mega_held=mega_otras.store(folder,megas,current['listings'],approved,now)
+        held.update(mega_held);reused+=len(megas)-len(mega_changed)-len(mega_held);imported=imported|mega_changed
     status=folder/('pc-import-status.json' if pc else 'recovered-import-status.json')
     previous=json.loads(status.read_bytes()) if pc and status.exists() else {}
     acknowledged=previous.get('batchSha256')==digest and previous.get('published') is True
