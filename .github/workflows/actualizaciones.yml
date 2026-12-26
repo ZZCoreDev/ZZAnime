@@ -28,7 +28,7 @@ jobs:
         working-directory: automation/hourly
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          python3 -m pip install cryptography==46.0.3
+          python3 -m pip install --only-binary :all: --require-hashes -r requirements.txt
           for t in test_cloud.py test_news_empty.py test_news_resilience.py test_voe_channel.py test_voe_consumer.py test_old_chapter_verify.py test_link_health.py test_flv_mega_build.py test_help_chain.py; do python3 "$t"; done
           for t in test_identities.cjs test_flv_tokens.cjs test_source_diagnostics.cjs test_source_failure_cache.cjs test_title_entities.cjs; do node "$t"; done
       - name: Worker de ayuda (sin red)
