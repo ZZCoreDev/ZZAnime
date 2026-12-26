@@ -2,6 +2,7 @@
 import datetime,gzip,hashlib,json,tempfile,unittest
 from pathlib import Path
 import health_watch as h
+HOUR=3600
 NOW=datetime.datetime(2026,11,1,12,tzinfo=datetime.timezone.utc).timestamp()
 def iso(t):return datetime.datetime.fromtimestamp(t,datetime.timezone.utc).isoformat()
 def put(folder,name,value,raw=False):
@@ -36,9 +37,13 @@ class HealthWatchTests(unittest.TestCase):
             healthy(d);put(d,'publication.json',{'publishedAt':iso(NOW-4*3600)});self.assertIn('noticias',self.failing(d)[0])
             healthy(d);put(d,'renewal-history.json',[{'start':NOW-i*900,'renewed':0,'published':True} for i in range(3)]);self.assertIn('renovacion',self.failing(d)[0])
             healthy(d,indexBytes=1900000);self.assertIn('indice',self.failing(d)[0])
-            healthy(d);put(d,'link-health.json',{'last':{'checkedAt':NOW-4*3600}});self.assertIn('enlaces',self.failing(d)[0])
-            healthy(d);put(d,'playback-probe.json',{'families':{'voe':{'failingDays':2},'mega':{'failingDays':1}}})
+            healthy(d);put(d,'link-health.json',{'last':{'checkedAt':NOW-4*3600}});self.assertNotIn('enlaces',self.failing(d)[0])  # apagada por Robin: no es una avería
+            h.LINK_HEALTH_ON=True
+            try:self.assertIn('enlaces',self.failing(d)[0])
+            finally:h.LINK_HEALTH_ON=False
+            healthy(d);put(d,'playback-probe.json',{'checkedAt':iso(NOW-3600),'families':{'voe':{'failingDays':2},'mega':{'failingDays':1}}})
             f=self.failing(d)[0];self.assertIn('reproduccion-voe',f);self.assertNotIn('reproduccion-mega',f)
+            put(d,'playback-probe.json',{'checkedAt':iso(NOW-4*86400),'families':{'voe':{'failingDays':2}}});self.assertEqual(self.failing(d)[0],[])  # probador parado
             Path(d,'published-assets/channel.json').unlink();self.assertEqual(self.failing(d)[0],['datos'])
     def test_news_with_options_missing_from_channel_but_not_voe_only(self):
         with tempfile.TemporaryDirectory() as d:
@@ -105,6 +110,24 @@ class HealthWatchTests(unittest.TestCase):
             def fail(req,timeout):raise urllib.error.HTTPError(h.QUOTA_URL,403,'Forbidden',{},None)
             o=Opener();o.open=fail;h.NO_REDIRECT=o;self.assertIsNone(h.fetch_quota('k-123'))
         finally:h.NO_REDIRECT=real
+    def test_clock_and_tasks(self):
+        good={f:NOW-HOUR for f in h.TASKS}
+        def look(runs,memory=None,now=NOW):
+            with tempfile.TemporaryDirectory() as d:
+                healthy(d);put(d,'publication.json',{'publishedAt':iso(now)});put(d,'news-watchdog.json',{'attemptedAt':iso(now)});r,m=h.check(d,now,memory or {},runs=runs);return r,m
+        r,_=look({'clock':NOW-HOUR,'tasks':good});self.assertFalse(r['reloj'][0]);self.assertFalse(r['tareas'][0])
+        r,_=look({'clock':NOW-4*HOUR,'tasks':good});self.assertTrue(r['reloj'][0]);self.assertIn('2026-11-01 08:00 UTC',r['reloj'][2])
+        r,_=look({'clock':-1.0,'tasks':good});self.assertTrue(r['reloj'][0])
+        r,_=look({'clock':NOW,'tasks':{**good,'supabase-backup.yml':NOW-10*86400}});self.assertTrue(r['tareas'][0]);self.assertIn('Copia semanal de la base',r['tareas'][2]);self.assertNotIn('Guardián',r['tareas'][2])
+        # A new task without runs yet waits its whole margin; unreadable runs raise nothing.
+        fresh={**good,'supabase-restore-test.yml':-1.0};r,m=look({'clock':NOW,'tasks':fresh});self.assertFalse(r['tareas'][0])
+        later=NOW+10*86400;r,_=look({'clock':later,'tasks':{**{f:later for f in good},'supabase-restore-test.yml':-1.0}},m,later);self.assertTrue(r['tareas'][0]);self.assertIn('nunca',r['tareas'][2])
+        r,_=look({'clock':None,'tasks':{}});self.assertNotIn('reloj',r);self.assertNotIn('tareas',r)
+        class Git:
+            def call(self,method,path,body=None):
+                if 'gitlab' in path:raise OSError('red')
+                return {'workflow_runs':[] if 'restore' in path else [{'created_at':iso(NOW)}]}
+        got=h.task_runs(Git());self.assertEqual(got['clock'],NOW);self.assertNotIn('gitlab-mirror.yml',got['tasks']);self.assertEqual(got['tasks']['supabase-restore-test.yml'],-1.0)
     def test_one_issue_per_kind_updated_and_closed(self):
         class Fake:
             def __init__(self):self.issues=[];self.calls=[]

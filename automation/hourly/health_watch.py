@@ -22,6 +22,15 @@ EDITOR_QUOTA_URL='https://editor.zzanime.uk/api/cloud/quota.json'
 QUOTA_SOURCES={'canal':('quotaReadAt','series',' (series)'),'editor':('editorQuotaReadAt','fichas',' (fichas del editor)')}
 QUOTA_REPORT_HOURS=6;BAN_NOTICE=DAY;BAN_MEMORY=7*DAY
 NOTIFY_UPDATES={'bloqueos'}
+# 26/12/2026 (Robin): what he switched off on purpose is not a fault. Link checks are off since 23/11 (turn this to True if they
+# come back) and the daily playback probe is stopped: its last result only counts while it is recent.
+LINK_HEALTH_ON=False;PROBE_DAYS=3
+# 26/12/2026: the clock is the Cloudflare timer that starts the Guardian every hour; the other tasks run on GitHub's own
+# timer. Hours without a good run before warning.
+CLOCK_HOURS=3
+TASKS={'guardian.yml':('Guardián',4),'informe-actualizaciones.yml':('Informe de actualizaciones',4),'catalogue-maintenance.yml':('Mantenimiento del catálogo',36),
+    'gitlab-mirror.yml':('Copia de versiones en GitLab',36),'synopsis-es.yml':('Sinopsis en español',60),'manual-links.yml':('Enlaces de tus fichas',60),
+    'supabase-backup.yml':('Copia semanal de la base',9*24),'supabase-restore-test.yml':('Prueba de restaurar la copia',9*24)}
 def stamp(value):
     if isinstance(value,(int,float)):return float(value)
     try:return datetime.datetime.fromisoformat(str(value).replace('Z','+00:00')).timestamp()
@@ -112,13 +121,34 @@ def cloudflare_usage(token,day,fetch=None):
         for row in rows:out[row['dimensions']['scriptName']]=out.get(row['dimensions']['scriptName'],0)+int(row['sum']['requests'])
         return out
     except Exception:return None
-def check(folder,now,memory,quota=False,editor_quota=False,usage=None):
+def task_runs(github):
+    """{'clock': start of the last Guardian run sent by our clock, 'tasks': {file: start of the last good run}}; what cannot be read is left out."""
+    def last(file,query):
+        try:rows=github.call('GET',f'/actions/workflows/{file}/runs?{query}&per_page=1')['workflow_runs']
+        except (urllib.error.URLError,OSError,ValueError,KeyError,TypeError):return None
+        return stamp(rows[0]['created_at']) if rows else -1.0
+    clock=last('guardian.yml','event=workflow_dispatch');tasks={f:last(f,'status=success') for f in TASKS}
+    return {'clock':clock,'tasks':{f:t for f,t in tasks.items() if t is not None}}
+def task_alarms(alarm,runs,now,memory):
+    """Alarms «reloj» (the Cloudflare clock is silent) and «tareas» (a task without a good run for too long)."""
+    if runs.get('clock') is not None:
+        at=runs['clock']
+        alarm('reloj',now-at>CLOCK_HOURS*HOUR,'El reloj que lanza las tareas está parado',
+            f'Última vez que lanzó algo: {iso(at) if at>=0 else "nunca"}. Sin él, los capítulos nuevos, la renovación y las revisiones van a merced de GitHub. Lo más probable: la llave GH_DISPATCH_TOKEN ha caducado o el Worker zzanime-new-episodes no funciona.')
+    # A task seen for the first time without any good run gets its whole margin before warning.
+    since=memory.setdefault('tasksSince',{});late=[]
+    for file,at in runs['tasks'].items():
+        name,hours=TASKS[file];first=since.setdefault(file,now)
+        if now-(at if at>=0 else first)>hours*HOUR:late.append(f'- {name}: última vez bien {iso(at) if at>=0 else "nunca"}')
+    if runs['tasks']:alarm('tareas',late,'Hay tareas automáticas sin terminar bien desde hace demasiado','\n'.join(late))
+def check(folder,now,memory,quota=False,editor_quota=False,usage=None,runs=None):
     """{kind: (failing, title, body)} and the updated memory. quota / editor_quota (channel / editor daily-cap reports):
     report dict, None if unreadable, False if not checked."""
     out={};memory=dict(memory or {})
     def alarm(kind,failing,title,body=''):out[kind]=(bool(failing),title,body)
     reports={s:r for s,r in (('canal',quota),('editor',editor_quota)) if r is not False}
     if reports:quota_bans(alarm,reports,now,memory)
+    if runs:task_alarms(alarm,runs,now,memory)
     if usage is not None:
         total=sum(usage.values())
         alarm('consumo',total>USAGE_WARN,'Consumo de Cloudflare muy alto hoy',f'Hoy van {total} peticiones de 100.000 gratuitas (lo normal son unas 11.000). Si se agotan, hasta las 00:00 UTC la app no recibe fichas ni enlaces nuevos. Por servidor: '+', '.join(f'{k}: {v}' for k,v in sorted(usage.items(),key=lambda x:-x[1]))+'.')
@@ -146,7 +176,7 @@ def check(folder,now,memory,quota=False,editor_quota=False,usage=None):
     size=int(payload.get('indexBytes',0))
     alarm('indice',size>INDEX_LIMIT,'Índice por encima de 1,8 MB',f'indexBytes={size} (límite de aviso {INDEX_LIMIT}; las APK rechazan el índice por encima de 2 MB).')
     links=(read(folder,'link-health.json',{}) or {}).get('last',{});links_age=now-stamp(links.get('checkedAt',-1))
-    alarm('enlaces',links_age>LINK_HEALTH_HOURS*HOUR,'Comprobación de enlaces (link_health) parada',f'Última comprobación: {iso(stamp(links.get("checkedAt",-1)))}.')
+    alarm('enlaces',LINK_HEALTH_ON and links_age>LINK_HEALTH_HOURS*HOUR,'Comprobación de enlaces (link_health) parada',f'Última comprobación: {iso(stamp(links.get("checkedAt",-1)))}.')
     worker=(read(folder,'help-status.json',{}) or {}).get('worker',{}) or {};requests=((worker.get('today') or {}).get('requests'))
     if isinstance(requests,int) and requests>0:memory['workerRequestsAt']=now
     memory.setdefault('workerWatchSince',now)
@@ -158,9 +188,9 @@ def check(folder,now,memory,quota=False,editor_quota=False,usage=None):
         alarm('secreto-'+name,left<=SECRET_NOTICE,f'El secreto {name} caduca el {date}',
             f'Quedan {max(0,int(left//DAY))} días. Renuévalo y actualiza la fecha en automation/hourly/health_watch.py (SECRETS).')
     # Written by the daily playback probe (branch playback-probe, copied here by health-watch.yml).
-    probe=read(folder,'playback-probe.json',{}) or {}
+    probe=read(folder,'playback-probe.json',{}) or {};recent_probe=now-stamp(probe.get('checkedAt'))<=PROBE_DAYS*DAY
     for family,row in sorted((probe.get('families') or {}).items()):
-        alarm('reproduccion-'+family,row.get('failingDays',0)>=2,f'La reproducción de {family} falla 2 días seguidos',
+        alarm('reproduccion-'+family,recent_probe and row.get('failingDays',0)>=2,f'La reproducción de {family} falla 2 días seguidos',
             f'Resultado del probador ({probe.get("checkedAt","?")}): '+json.dumps({k:v for k,v in row.items() if isinstance(v,(int,float,bool))},ensure_ascii=False))  # S-03: solo números, nunca enlaces
     return out,memory
 class GitHub:
@@ -193,7 +223,7 @@ def sync(github,results,now):
             # Editing an issue sends no mail: kinds that are news (a new ban) also comment.
             if kind in NOTIFY_UPDATES:github.call('POST',f'/issues/{issue["number"]}/comments',{'body':body})
         elif not failing and issue:
-            github.call('POST',f'/issues/{issue["number"]}/comments',{'body':f'Resuelto: la comprobación vuelve a pasar ({iso(now)}). Cerrada por el vigía.'})
+            github.call('POST',f'/issues/{issue["number"]}/comments',{'body':f'Ya no hay nada que avisar aquí: la comprobación pasa o está apagada a propósito ({iso(now)}). Cerrada por el vigía.'})
             github.call('PATCH',f'/issues/{issue["number"]}',{'state':'closed','state_reason':'completed'});actions.append(('close',kind))
     return actions
 def main():
@@ -203,7 +233,8 @@ def main():
     key=os.environ.get('ZZ_CHANNEL_KEY','')
     editor_key=os.environ.get('ZZ_EDITOR_CLOUD_KEY','')
     cf=os.environ.get('CLOUDFLARE_API_TOKEN','');usage=cloudflare_usage(cf,datetime.datetime.fromtimestamp(now,datetime.timezone.utc).strftime('%Y-%m-%d')) if cf else None
-    results,memory=check(args.data,now,memory,fetch_quota(key) if key else False,fetch_quota(editor_key,EDITOR_QUOTA_URL) if editor_key else False,usage)
+    token=os.environ.get('GH_TOKEN','');runs=task_runs(GitHub(os.environ['GITHUB_REPOSITORY'],token)) if token else None
+    results,memory=check(args.data,now,memory,fetch_quota(key) if key else False,fetch_quota(editor_key,EDITOR_QUOTA_URL) if editor_key else False,usage,runs)
     memory_path.parent.mkdir(parents=True,exist_ok=True);memory_path.write_text(json.dumps(memory,sort_keys=True),encoding='utf-8')
     failing=sorted(k for k,(f,_,_) in results.items() if f);print(json.dumps({'failing':failing,'checked':len(results),'aiCalls':0}))
     if not args.dry_run:print(json.dumps({'issues':sync(GitHub(os.environ['GITHUB_REPOSITORY'],os.environ['GH_TOKEN']),results,now)}))

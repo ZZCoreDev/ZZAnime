@@ -1,0 +1,46 @@
+name: Prueba de restaurar la copia de Supabase
+# 26/12/2026 (Robin): cada miércoles, después de la copia semanal (lunes o martes), comprueba que la copia más nueva se puede
+# restaurar entera en una base temporal que desaparece al acabar. No toca Supabase ni las copias. Si falla, GitHub avisa por
+# correo y el Vigía abre un aviso si pasa más de 9 días sin una prueba buena. Registro público: solo fechas y totales.
+on:
+  schedule:
+    - cron: '37 9 * * 3'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: supabase-restore-test
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          path: codigo
+          sparse-checkout: automation/supabase
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: bash codigo/automation/supabase/test_restaurar.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          repository: ZZCoreDev/ZZAnime-datos
+          ref: copias-supabase
+          ssh-key: ${{ secrets.ZZ_DATA_DEPLOY_KEY }}
+          path: copias
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Instalar PostgreSQL 17 (misma versión que Supabase)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common > /dev/null
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-17 > /dev/null
+          /usr/lib/postgresql/17/bin/postgres --version
+      - name: Descifrar, restaurar y contar
+        env:
+          PASS: ${{ secrets.ZZ_BACKUP_PASSWORD }}
+        run: bash codigo/automation/supabase/restaurar.sh copias

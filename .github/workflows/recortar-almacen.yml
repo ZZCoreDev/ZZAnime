@@ -1,0 +1,42 @@
+name: Recortar el almacén
+# 26/12/2026 (Robin): el almacén privado crecía ~38 MB al día porque guardaba para siempre cada publicación. Una vez por
+# semana deja el estado actual intacto y una versión por día del último mes. Va en el mismo turno que los capítulos y la
+# renovación (nunca a la vez). Nada se borra si no está encendido: variable ZZ_RECORTE = on.
+on:
+  schedule:
+    - cron: '27 4 * * 0'
+    - cron: '27 11 * * 0'
+  workflow_dispatch:
+    inputs:
+      solo_medir:
+        description: Medir sin cambiar nada
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  recortar:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ZZ_RECORTE == 'on')
+    concurrency:
+      group: zzanime-hourly-provider-data
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          sparse-checkout: automation/almacen
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: bash automation/almacen/test_recortar.sh
+      - name: Medir o recortar
+        env:
+          KEY: ${{ secrets.ZZ_DATA_DEPLOY_KEY }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.solo_medir == false) && vars.ZZ_RECORTE == 'on' && 'subir' || 'medir' }}
+        run: |
+          umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/llave"; unset KEY
+          trap 'rm -f "$RUNNER_TEMP/llave"' EXIT
+          # Clave pública oficial de github.com (docs.github.com, «GitHub's SSH key fingerprints»).
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/llave -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known"
+          bash automation/almacen/recortar.sh git@github.com:ZZCoreDev/ZZAnime-datos.git "$MODE"
