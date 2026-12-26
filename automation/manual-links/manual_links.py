@@ -58,7 +58,7 @@ def _editor_get(path,key,timeout=20):
     except urllib.error.URLError as e:return (-1 if isinstance(e.reason,(TimeoutError,ConnectionError)) else 0),''
     except Exception:return 0,''
 
-def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LINK_BUDGET):
+def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LINK_BUDGET,names=None):
     """Today's share of the published fichas (from position start, at most budget) with their links; returns
     (fichas, next start, total). Every published ficha with its links. Stops (SystemExit) when any ficha cannot be read: a partial list would
     silently drop links from the memory, and an empty one would report «all fine»."""
@@ -69,6 +69,7 @@ def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LI
     status,body=get('/api/catalogue-all')
     if status!=200:raise SystemExit('Catálogo del editor no disponible: '+str(status))
     items=sorted(json.loads(body).get('items',[]),key=lambda i:str(i.get('id','')));total=len(items);start=start%total if total else 0
+    if names is not None:names.update(b['title'] for i in items for b in [i.get('body')] if isinstance(b,dict) and isinstance(b.get('title'),str))
     chosen=[items[(start+i)%total] for i in range(min(budget,total))]
     out=[];unread=[];used=0
     for n,item in enumerate(chosen):
@@ -82,8 +83,8 @@ def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LI
         if status==404:continue  # unpublished between the catalogue and now
         if status!=200:unread.append(f'{item["id"]}: {status} {text[:80]}');continue
         b=json.loads(text).get('body',{})
-        links=[o['url'] for ep in b.get('episodes',[]) for o in ep.get('options',[]) if isinstance(o.get('url'),str)]
-        out.append({'id':item['id'],'title':b.get('title',''),'links':links})
+        chapters=[[o['url'] for o in ep.get('options',[]) if isinstance(o.get('url'),str)] for ep in b.get('episodes',[])]
+        out.append({'id':item['id'],'title':b.get('title',''),'links':[u for c in chapters for u in c],'chapters':chapters})
     if unread:raise SystemExit(f'No se pudieron leer {len(unread)} de {len(out)+len(unread)} fichas del editor (la memoria no se toca):\n'+'\n'.join(unread[:10]))
     return out,(start+used)%total if total else 0,total
 
@@ -96,13 +97,41 @@ def update(memory,results):
         elif state=='unknown' and url in memory:nxt[url]=memory[url]  # keep the count, do not reset on a timeout
     return nxt,{u for u,n in nxt.items() if n>=2}
 
-def report(items,dead):
-    lines=[]
+def forget(memory,where,empty,names):
+    """26/12: a ficha that is no longer published is never read again, so its links stayed in the list for ever."""
+    if not names:return
+    for u,title in list(where.items()):
+        if title not in names:where.pop(u);memory.pop(u,None)
+    for title in list(empty):
+        if title not in names:empty.pop(title)
+
+def closed_hosts(results,least=10):
+    """Servers where not one link of today's share answers: probably closed or moved (26/12: vidhidepro.com had expired)."""
+    seen={}
+    for url,state in results.items():
+        if state!='unknown':seen.setdefault(urllib.parse.urlsplit(url).hostname or 'enlace',[]).append(state)
+    return {h:len(s) for h,s in seen.items() if len(s)>=least and all(x=='dead' for x in s)}
+
+LIMIT=60000  # GitHub refuses an issue over 65536 characters; on 26/12 the list was already at 50759
+def report(items,dead,empty=None,closed=None):
+    """What matters first: chapters left without any video, then the count per server, then every ficha (cut at LIMIT)."""
+    # 11/11 (auditoría S-03): el aviso es público: solo título y servidor, nunca el enlace (está en el editor).
+    lines=[];hosts={};host=lambda u:urllib.parse.urlsplit(u).hostname or 'enlace'
     for f in sorted(items,key=lambda x:x['title'].lower()):
         bad=[u for u in f['links'] if u in dead]
-        # 11/11 (auditoría S-03): el aviso es público: solo título y servidor, nunca el enlace (está en el editor).
-        if bad:lines.append('- **'+f['title']+'** ('+str(len(bad))+' caídos): '+', '.join(sorted({urllib.parse.urlsplit(u).hostname or 'enlace' for u in bad})))
-    return '\n'.join(lines)
+        for u in bad:hosts[host(u)]=hosts.get(host(u),0)+1
+        if bad:lines.append('- **'+f['title']+'** ('+str(len(bad))+' caídos): '+', '.join(sorted({host(u) for u in bad})))
+    if not lines:return ''
+    out=[]
+    if closed:out+=['## Servidores que hoy no responden a nada','Puede que hayan cerrado o cambiado de dirección.','']+['- '+h+' ('+str(n)+' enlaces mirados)' for h,n in sorted(closed.items())]+['']
+    if empty:out+=['## Sin ningún vídeo que funcione','']+['- **'+t+'**: '+str(n)+(' capítulo' if n==1 else ' capítulos') for t,n in sorted(empty.items(),key=lambda x:x[0].lower())]+['']
+    out+=['## Caídos por servidor','']+['- '+h+': '+str(n) for h,n in sorted(hosts.items(),key=lambda x:(-x[1],x[0]))]+['','## Todas las fichas con algún enlace caído','']
+    size=sum(len(x)+1 for x in out)
+    for n,line in enumerate(lines):
+        size+=len(line)+1
+        if size>LIMIT:out.append('- … y '+str(len(lines)-n)+' fichas más.');break
+        out.append(line)
+    return '\n'.join(out)[:LIMIT+200]
 
 def gh(*args):return subprocess.run(['gh',*args],check=True,capture_output=True,text=True).stdout
 
@@ -111,9 +140,10 @@ def main():
     try:memory=json.load(open(o.memory,encoding='utf-8'))
     except Exception:memory={}
     if not isinstance(memory,dict):memory={}
-    cursor=memory.pop('__cursor',0);where=memory.pop('__where',{})
-    cursor=cursor if isinstance(cursor,int) else 0;where=where if isinstance(where,dict) else {}
-    items,cursor,total=fichas(start=cursor);results={}
+    cursor=memory.pop('__cursor',0);where=memory.pop('__where',{});empty=memory.pop('__empty',{})
+    cursor=cursor if isinstance(cursor,int) else 0;where=where if isinstance(where,dict) else {};empty=empty if isinstance(empty,dict) else {}
+    names=set()
+    items,cursor,total=fichas(start=cursor,names=names);results={}
     for f in items:
         for url in f['links']:
             if url in results:continue
@@ -124,12 +154,16 @@ def main():
         for u,t in list(where.items()):
             if t==f['title'] and u not in f['links']:memory.pop(u,None)
         for url in f['links']:where[url]=f['title']
+        gone=sum(1 for c in f['chapters'] if c and all(memory.get(u,0)>=2 for u in c))
+        if gone:empty[f['title']]=gone
+        else:empty.pop(f['title'],None)
+    forget(memory,where,empty,names)
     dead={u for u in dead if u in memory}
     where={u:t for u,t in where.items() if u in memory}  # only the links with a problem are remembered
-    json.dump({**memory,'__cursor':cursor,'__where':where},open(o.memory,'w',encoding='utf-8'),indent=0,sort_keys=True)
+    json.dump({**memory,'__cursor':cursor,'__where':where,'__empty':empty},open(o.memory,'w',encoding='utf-8'),indent=0,sort_keys=True)
     groups={}
     for u in dead:groups.setdefault(where.get(u,'Ficha'),[]).append(u)
-    body=report([{'title':t,'links':us} for t,us in groups.items()],dead)
+    body=report([{'title':t,'links':us} for t,us in groups.items()],dead,empty,closed_hosts(results))
     found=json.loads(gh('issue','list','--state','open','--search',TITLE+' in:title','--json','number,title'))
     number=next((i['number'] for i in found if i['title']==TITLE),None)
     if body:

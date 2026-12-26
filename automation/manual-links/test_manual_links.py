@@ -19,6 +19,20 @@ class T(unittest.TestCase):
         # S-03: the public issue names the server, never the link itself.
         r=report([{'title':'C','links':['https://powvideo.net/e/abc123']}],{'https://powvideo.net/e/abc123'})
         self.assertIn('powvideo.net',r);self.assertNotIn('abc123',r);self.assertNotIn('https://',r)
+    def test_report_puts_first_what_has_no_video(self):
+        import manual_links as m
+        r=m.report([{'title':'B','links':['https://a.com/1','https://b.com/2']},{'title':'A','links':['https://a.com/3']}],{'https://a.com/1','https://a.com/3'},{'A':1},{'a.com':12})
+        order=[r.index(x) for x in ('a.com (12 enlaces mirados)','**A**: 1 capítulo','- a.com: 2','**A** (1 caídos)','**B** (1 caídos)')];self.assertEqual(order,sorted(order))
+        many=[{'title':'Ficha '+str(i).zfill(5)+' '+'x'*60,'links':['https://a.com/'+str(i)]} for i in range(2000)]
+        r=m.report(many,{f['links'][0] for f in many});self.assertLess(len(r),65000);self.assertIn('fichas más',r)
+        self.assertEqual(m.report([{'title':'A','links':['x']}],set(),{},{}),'')
+    def test_closed_server_and_unpublished_fichas(self):
+        import manual_links as m
+        res={**{'https://c.com/'+str(i):'dead' for i in range(10)},**{'https://d.com/'+str(i):'dead' for i in range(10)},'https://d.com/x':'ok','https://e.com/1':'dead'}
+        self.assertEqual(m.closed_hosts(res),{'c.com':10})
+        memory={'u1':2,'u2':3};where={'u1':'Sigue','u2':'Retirada'};empty={'Retirada':1,'Sigue':1}
+        m.forget(memory,where,empty,{'Sigue'});self.assertEqual((memory,where,empty),({'u1':2},{'u1':'Sigue'},{'Sigue':1}))
+        m.forget(memory,where,empty,set());self.assertEqual(memory,{'u1':2})  # catalogue without titles: nothing is forgotten
     def test_fichas_read_with_cloud_key_and_fail_visibly(self):
         import json,manual_links as m
         cat=json.dumps({'items':[{'id':'a'},{'id':'b'},{'id':'c'}]})
@@ -36,6 +50,9 @@ class T(unittest.TestCase):
         # 17/11: one share per day, the next day goes on where it stopped (and wraps around)
         get,calls=editor({'/api/catalogue-all':[(200,cat)],'/api/titles/a':[(200,ficha('A','u1'))],'/api/titles/b':[(200,ficha('B','u2'))],'/api/titles/c':[(200,ficha('C','u3'))]})
         out,nxt,_=m.fichas(get,'k',lambda s:None,start=2,budget=2);self.assertEqual([f['title'] for f in out],['C','A']);self.assertEqual(nxt,1)
+        # 26/12: the titles of the whole catalogue (cards carry them inside body) tell which fichas are still published
+        get,_=editor({'/api/catalogue-all':[(200,json.dumps({'items':[{'id':'a','body':{'title':'A'}},{'id':'b','body':{'title':'B'}}]}))],'/api/titles/a':[(200,ficha('A','u1'))]})
+        names=set();m.fichas(get,'k',lambda s:None,budget=1,names=names);self.assertEqual(names,{'A','B'})
         # Session refused (the 9/11 failure: «0 fichas, all fine»): now it stops, and the memory is not touched.
         get,_=editor({'/api/catalogue-all':[(200,cat)],'/api/titles/a':[(401,'{"error":"login"}')],'/api/titles/b':[(401,'{"error":"login"}')],'/api/titles/c':[(200,ficha('C','u'))]})
         with self.assertRaises(SystemExit) as e:m.fichas(get,'k',lambda s:None)
