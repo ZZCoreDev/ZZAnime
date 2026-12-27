@@ -61,6 +61,20 @@ class T(unittest.TestCase):
         with self.assertRaises(SystemExit):m.fichas(get,'k',lambda s:None)
         with self.assertRaises(SystemExit) as e:m.fichas(None,'')
         self.assertIn('ZZ_EDITOR_CLOUD_KEY',str(e.exception.code))
+    def test_fichas_without_any_video_go_to_the_editor(self):
+        import json,manual_links as m
+        F=lambda i,*l:{'id':i,'title':i,'links':list(l),'chapters':[list(l)]}
+        memory={'a1':2,'a2':3,'b1':2,'b2':1,'d1':2};versions={'a':'va','b':'vb','c':'vc','d':'vd','e':'ve2'}
+        entire=m.lost({'d':'vd','e':'ve','gone':'v'},[F('a','a1','a2'),F('b','b1','b2'),F('c')],memory,versions)
+        self.assertEqual(entire,{'a':'va','d':'vd'})  # b has a link with one day only, c no links, e changed, gone unpublished; d not read today
+        self.assertEqual(m.lost(dict(entire),[F('a','a1','nuevo')],memory,versions),{'d':'vd'})  # a new link: it comes back
+        self.assertEqual(m.lost({'b':'?','d':'?','gone':'?'},[F('b','b1','b2')],memory,versions),{'d':'vd'})  # first list put by hand
+        self.assertEqual(m.lost({'a':'va'},[],memory,{}),{'a':'va'})  # catalogue without versions: nothing changes
+        sent=[];post=lambda d:sent.append(json.loads(d)) or 200
+        self.assertEqual(m.tell_editor(entire,100,'k',post),200);self.assertEqual(sent,[{'schema':1,'items':[['a','va'],['d','vd']]}])
+        self.assertEqual(m.tell_editor({},100,'k',post),200);self.assertEqual(sent[1]['items'],[])  # all fine again: said too
+        self.assertEqual(m.tell_editor({str(i):'v' for i in range(31)},100,'k',post),'no enviado')  # a third at once: a fault, not sent
+        self.assertEqual(m.tell_editor(entire,100,'',post),'no enviado');self.assertEqual(len(sent),2)
     def test_cloud_key_only_goes_to_the_editor(self):
         import manual_links as m,urllib.request
         seen=[]

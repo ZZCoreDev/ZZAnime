@@ -58,7 +58,7 @@ def _editor_get(path,key,timeout=20):
     except urllib.error.URLError as e:return (-1 if isinstance(e.reason,(TimeoutError,ConnectionError)) else 0),''
     except Exception:return 0,''
 
-def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LINK_BUDGET,names=None):
+def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LINK_BUDGET,names=None,versions=None):
     """Today's share of the published fichas (from position start, at most budget) with their links; returns
     (fichas, next start, total). Every published ficha with its links. Stops (SystemExit) when any ficha cannot be read: a partial list would
     silently drop links from the memory, and an empty one would report «all fine»."""
@@ -70,6 +70,7 @@ def fichas(get=None,key=None,sleep=time.sleep,start=0,budget=BUDGET,max_links=LI
     if status!=200:raise SystemExit('Catálogo del editor no disponible: '+str(status))
     items=sorted(json.loads(body).get('items',[]),key=lambda i:str(i.get('id','')));total=len(items);start=start%total if total else 0
     if names is not None:names.update(b['title'] for i in items for b in [i.get('body')] if isinstance(b,dict) and isinstance(b.get('title'),str))
+    if versions is not None:versions.update((i['id'],i['version']) for i in items if isinstance(i.get('version'),str))
     chosen=[items[(start+i)%total] for i in range(min(budget,total))]
     out=[];unread=[];used=0
     for n,item in enumerate(chosen):
@@ -104,6 +105,33 @@ def forget(memory,where,empty,names):
         if title not in names:where.pop(u);memory.pop(u,None)
     for title in list(empty):
         if title not in names:empty.pop(title)
+
+def lost(entire,items,memory,versions):
+    """27/12: {ficha id: version} of the fichas where EVERY link is confirmed dead. Kept between days (each ficha is read every
+    few days); a ficha that changed or was unpublished since then is dropped until it is read again."""
+    if not versions:return entire
+    for f in items:
+        if f['links'] and f['id'] in versions and all(memory.get(u,0)>=2 for u in f['links']):entire[f['id']]=versions[f['id']]
+        else:entire.pop(f['id'],None)
+    for i,v in list(entire.items()):
+        if v=='?' and i in versions:entire[i]=versions[i]  # put by hand (first list, checked on the PC): from here on it counts for this version
+        elif versions.get(i)!=v:entire.pop(i)
+    return entire
+
+MAX_LOST=540;LOST_SHARE=0.3
+def tell_editor(entire,total,key,post=None):
+    """The editor marks those fichas for the web and the apps. More than a third at once is a fault of ours or of a server: not sent."""
+    if not key or not total or len(entire)>min(MAX_LOST,total*LOST_SHARE):return 'no enviado'
+    data=json.dumps({'schema':1,'items':sorted(entire.items())}).encode()
+    if post is None:
+        def post(data):
+            req=urllib.request.Request(EDITOR+'/api/cloud/sin-video',data=data,method='POST',headers={'User-Agent':'ZZAnime-Enlaces/1','Content-Type':'application/json'})
+            req.add_unredirected_header('X-ZZ-Cloud',key)
+            try:
+                with NO_REDIRECT.open(req,timeout=20) as r:return r.status
+            except urllib.error.HTTPError as e:return e.code
+            except Exception:return 0
+    return post(data)
 
 def closed_hosts(results,least=10):
     """Servers where not one link of today's share answers: probably closed or moved (26/12: vidhidepro.com had expired)."""
@@ -140,10 +168,10 @@ def main():
     try:memory=json.load(open(o.memory,encoding='utf-8'))
     except Exception:memory={}
     if not isinstance(memory,dict):memory={}
-    cursor=memory.pop('__cursor',0);where=memory.pop('__where',{});empty=memory.pop('__empty',{})
-    cursor=cursor if isinstance(cursor,int) else 0;where=where if isinstance(where,dict) else {};empty=empty if isinstance(empty,dict) else {}
-    names=set()
-    items,cursor,total=fichas(start=cursor,names=names);results={}
+    cursor=memory.pop('__cursor',0);where=memory.pop('__where',{});empty=memory.pop('__empty',{});entire=memory.pop('__entire',{})
+    cursor=cursor if isinstance(cursor,int) else 0;where=where if isinstance(where,dict) else {};empty=empty if isinstance(empty,dict) else {};entire=entire if isinstance(entire,dict) else {}
+    names=set();versions={}
+    items,cursor,total=fichas(start=cursor,names=names,versions=versions);results={}
     for f in items:
         for url in f['links']:
             if url in results:continue
@@ -157,10 +185,11 @@ def main():
         gone=sum(1 for c in f['chapters'] if c and all(memory.get(u,0)>=2 for u in c))
         if gone:empty[f['title']]=gone
         else:empty.pop(f['title'],None)
+    lost(entire,items,memory,versions)
     forget(memory,where,empty,names)
     dead={u for u in dead if u in memory}
     where={u:t for u,t in where.items() if u in memory}  # only the links with a problem are remembered
-    json.dump({**memory,'__cursor':cursor,'__where':where,'__empty':empty},open(o.memory,'w',encoding='utf-8'),indent=0,sort_keys=True)
+    json.dump({**memory,'__cursor':cursor,'__where':where,'__empty':empty,'__entire':entire},open(o.memory,'w',encoding='utf-8'),indent=0,sort_keys=True)
     groups={}
     for u in dead:groups.setdefault(where.get(u,'Ficha'),[]).append(u)
     body=report([{'title':t,'links':us} for t,us in groups.items()],dead,empty,closed_hosts(results))
@@ -171,6 +200,7 @@ def main():
         if number:gh('issue','edit',str(number),'--body',text)
         else:gh('issue','create','--title',TITLE,'--body',text)
     elif number:gh('issue','close',str(number),'--comment','Todos los enlaces de tus fichas responden de nuevo.')
-    print(json.dumps({'fichas':len(items),'of':total,'next':cursor,'links':len(results),'dead':len(dead),'unknown':sum(v=='unknown' for v in results.values())}))
+    told=tell_editor(entire,total,os.environ.get('ZZ_EDITOR_CLOUD_KEY',''))
+    print(json.dumps({'sin_video':len(entire),'editor':told,'fichas':len(items),'of':total,'next':cursor,'links':len(results),'dead':len(dead),'unknown':sum(v=='unknown' for v in results.values())}))
 
 if __name__=='__main__':main()
