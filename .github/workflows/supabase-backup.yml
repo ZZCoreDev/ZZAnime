@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   backup:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'  # 27/12: con llaves, solo main
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
