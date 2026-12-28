@@ -1,0 +1,39 @@
+name: Próximos estrenos y capítulos (TVmaze, diario)
+on:
+  schedule:
+    - cron: '37 5 * * *'
+    - cron: '37 17 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: zzanime-premieres
+  cancel-in-progress: false
+jobs:
+  collect:
+    permissions:
+      contents: write
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: code
+      - name: Pruebas sin red
+        working-directory: code/automation/premieres
+        run: python3 test_premieres.py
+      - name: Recoger (si sale poco, se queda el archivo anterior)
+        working-directory: code/automation/premieres
+        run: mkdir -p "$RUNNER_TEMP/out" && python3 premieres.py --out "$RUNNER_TEMP/out/premieres.json"
+      - name: Guardar (un único commit, se reemplaza)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b premieres
+          git config user.name 'ZZAnime automation' && git config user.email 'automation@users.noreply.github.com'
+          git add premieres.json && git commit -q -m 'Próximos estrenos: datos de TVmaze (CC BY-SA)'
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:premieres
