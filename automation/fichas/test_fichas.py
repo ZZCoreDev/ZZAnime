@@ -24,6 +24,12 @@ class T(unittest.TestCase):
     def test_numbers_are_not_mixed(self):self.assertEqual((f.alike('Shrek 2',['Shrek 3']),f.alike('Shrek 2',['Shrek']),f.alike('Shrek 2 (Latino)',['shrek 2'])),(0,0,2))
     def test_busy_source_keeps_what_it_has(self):
         o=f.look([row('a','Ratatouille',2007),row('x','Otra cosa'),row('y','Mas cosas')],lambda u,b=None:source(u,b,['Otra cosa']),quiet);self.assertEqual(list(o),['a'])
+    def test_behind_copies_are_waited_for(self):
+        n=[0];w=[]
+        def slow(u,b=None):
+            if b is None and n[0]<3:n[0]+=1;return {'error':{'code':'maxlag'}}
+            return source(u,b)
+        self.assertEqual(f.look([row('a','Ratatouille',2007)],slow,w.append)['a'][0]['q'],'Q1');self.assertEqual([x for x in w if x>=20],[20,40,60])
     def test_pick(self):
         full={'year':2000,'genres':['drama'],'aliases':['x']};r=lambda i,t,b={},**k:{'id':i,'body':{'title':t,'kind':'movie',**b},**k}
         rows=[r('1','Uno'),r('2','Dos',full),r('3','Tres',full,auto=['year']),r('4','Cuatro',{'year':1999}),r('5','Cinco'),r('6','Seis'),r('7','')]

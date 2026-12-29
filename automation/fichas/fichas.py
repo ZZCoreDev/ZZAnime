@@ -17,20 +17,28 @@ ADULT=('hentai','porn','erotic')
 class Rest(Exception):"""The source asks for a rest."""
 def ask(url,body=None):
     q=urllib.request.Request(url,data=body,headers={'User-Agent':AGENT,'Accept':'application/json'})
-    for turn in range(2):
+    for turn in range(3):
         try:
             with urllib.request.urlopen(q,timeout=70) as r:return json.loads(r.read(20_000_000))
         except urllib.error.HTTPError as e:
             if e.code in(429,503):
                 after=str(e.headers.get('Retry-After') or '');after=int(after) if after.isdigit() else 60
-                if turn or after>300:raise Rest(e.code)
+                if turn==2 or after>900:raise Rest('%d after %d'%(e.code,after))
                 time.sleep(after+5);continue
-            if turn or e.code<500:raise
+            if turn==2 or e.code<500:raise
         except (urllib.error.URLError,TimeoutError):
-            if turn:raise
+            if turn==2:raise
         time.sleep(15)
 def normal(t):
     t=unicodedata.normalize('NFD',str(t or '').lower());return ' '.join(re.sub(r'[^a-z0-9 ]',' ',re.sub(r"[\u0300-\u036f'’]",'',t).replace('&',' y ')).split())
+def api(params,ask,wait):
+    """One question to Wikidata. When its copies are behind (maxlag) it asks to wait and try again, and that is what we do."""
+    for turn in range(6):
+        d=ask(ENTITIES+urllib.parse.urlencode({**params,'format':'json','maxlag':5}))
+        if 'error' not in d:return d
+        code=str(d['error'].get('code'))
+        if code!='maxlag' or turn==5:raise Rest(code)
+        wait(20*(turn+1))
 def variants(title):
     """The ways Wikidata may write a title: its search is exact, capital letters included."""
     t=re.sub(r'\s*\([^)]*\)\s*$','',title).strip();out=[title.strip(),t]
@@ -55,8 +63,7 @@ def candidates(titles,ask,wait):
 def search(title,ask,wait):
     """For the titles that are not written exactly the same (capitals, accents): the items that begin like that."""
     words=re.sub(r'\([^)]*\)\s*$','',title).strip();wait(SLOW)
-    d=ask(ENTITIES+urllib.parse.urlencode({'action':'wbsearchentities','search':words[:120],'language':'es','uselang':'es','type':'item','limit':10,'format':'json','maxlag':5}))
-    if 'error' in d:raise Rest(str(d['error'].get('code')))
+    d=api({'action':'wbsearchentities','search':words[:120],'language':'es','uselang':'es','type':'item','limit':10},ask,wait)
     return [x['id'] for x in d.get('search') or [] if re.fullmatch(r'Q\d+',x.get('id',''))]
 SMALL={'la','el','los','las','de','del','y','and','the','of','a','en','un','una','pelicula','movie','film'}
 def alike(title,names):
@@ -71,8 +78,7 @@ def alike(title,names):
 def entities(ids,props,ask,wait):
     out={};ids=sorted(ids)
     for i in range(0,len(ids),50):
-        wait(SLOW);d=ask(ENTITIES+urllib.parse.urlencode({'action':'wbgetentities','ids':'|'.join(ids[i:i+50]),'props':props,'languages':'es|en|ja|es-419|mul','format':'json','maxlag':5}))
-        if 'error' in d:raise Rest(str(d['error'].get('code')))
+        wait(SLOW);d=api({'action':'wbgetentities','ids':'|'.join(ids[i:i+50]),'props':props,'languages':'es|en|ja|es-419|mul'},ask,wait)
         out.update(d.get('entities') or {})
     return out
 def values(e,prop):
@@ -139,16 +145,16 @@ def editor(path,key,body=None):
 def run(key,today,editor=editor,look=look,say=print):
     seen=editor('/api/cloud/fichas',key).get('seen') or {};rows=editor('/api/catalogue-all',key).get('items') or []
     if len(rows)<100:raise ValueError('few fichas')  # an empty answer must not make it forget everything
-    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest=False
+    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest=''
     for i in range(0,len(todo),BATCH):
         part=todo[i:i+BATCH]
         try:out=look(part)
-        except Rest:rest=True;break
+        except Rest as e:rest='rest: '+str(e);break
         items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
         if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
-        if len(items)<len(part):rest=True;break
+        if len(items)<len(part):rest='rest while searching';break
     editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every})
-    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'rest' if rest else '');return done
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,rest);return done
 if __name__=='__main__':
     try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
     except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title
