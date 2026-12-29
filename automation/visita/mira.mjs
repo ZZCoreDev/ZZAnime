@@ -33,15 +33,17 @@ export async function tell(gh,notice,now=new Date(),[MARKED,title,well]=[MARK,'L
  if(!notice){if(!i)return 'none';await gh('POST','/issues/'+i.number+'/comments',{body:well+' ('+now.toISOString().slice(0,16).replace('T',' ')+' UTC).'});await gh('PATCH','/issues/'+i.number,{state:'closed'});return 'closed';}
  if(!i){await gh('POST','/issues',{title:'[Vigía] '+title,body,labels:[LABEL]});return 'open';}
  if(i.body===body)return 'same';await gh('PATCH','/issues/'+i.number,{body});await gh('POST','/issues/'+i.number+'/comments',{body:notice});return 'updated';}
-if(process.argv[2]==='web'){const file=process.argv[3],{createRequire}=await import('node:module'),{VISITS,ORIGINS,speed,median}=await import('./visita.mjs'),{ORIGIN:DRILL_ORIGIN}=await import('./ensayo.mjs'),{chromium}=createRequire(process.env.PLAYWRIGHT_DIR+'/x.js')('playwright-core');
+// In a function, never awaited at the top of the file: ensayo.mjs imports this one, and each would wait for the other for ever.
+async function main(){const file=process.argv[3],{createRequire}=await import('node:module'),{VISITS,ORIGINS,speed,median}=await import('./visita.mjs'),{ORIGIN:DRILL_ORIGIN,due,drillFor}=await import('./ensayo.mjs'),{chromium}=createRequire(process.env.PLAYWRIGHT_DIR+'/x.js')('playwright-core');
  const using=async f=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true});try{return await f(b);}finally{await b.close().catch(()=>{});}},visit=()=>using(b=>VISITS.web(b,ORIGINS.web));
  let memory={};try{if(existsSync(file))memory=JSON.parse(readFileSync(file,'utf8'));}catch{}
  const gh=async(method,path,body)=>{const r=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','User-Agent':'ZZAnime-visita'},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok)throw Error('GitHub '+r.status);return r.json();};
  const x=await round({cf:cloudflare(process.env.CLOUDFLARE_ACCOUNT_ID,process.env.CLOUDFLARE_API_TOKEN),visit,memory,only:process.env.ZZ_VISITA==='avisar'});
  const ms=x.notice===''?await using(async b=>{const l=[];for(let i=0;i<6;i++)l.push(await speed(b,ORIGINS.web));return median(l.slice(1));}).catch(()=>0):0;if(ms)console.log('Inicio en',ms,'ms (móvil lento)');
- const kept=remember(x.memory,memory,ms),{due,drillFor}=await import('./ensayo.mjs');
+ const kept=remember(x.memory,memory,ms);writeFileSync(file,JSON.stringify(kept));
  // Once a month, and only with the real web in good health: the rehearsal in the test web.
  if(x.notice===''&&(process.env.ZZ_ENSAYO==='si'||due(kept.drill))){const d=await drillFor(process.env.CLOUDFLARE_ACCOUNT_ID,process.env.CLOUDFLARE_API_TOKEN,()=>using(b=>VISITS.web(b,DRILL_ORIGIN)));kept.drill={at:Date.now(),...d};
   console.log('ensayo:',d.ok===null?'no se pudo hacer ('+d.why+')':d.ok?'la vuelta atrás funciona':'FALLA: '+d.why);
   if(d.ok!==null)console.log('aviso del ensayo:',await tell(gh,d.ok?'':'El ensayo mensual ha fallado: '+d.why+'. Tu web no está afectada, pero si una versión saliera rota puede que no volviera sola a la anterior.',new Date(),[DRILLED,'La vuelta atrás automática falla en el ensayo','El ensayo vuelve a salir bien']));}
  writeFileSync(file,JSON.stringify(kept));console.log(x.notice===null?'No se ha podido mirar; otra vez será.':x.notice||'La web pasa la visita.');console.log('aviso:',await tell(gh,x.notice));}
+if(process.argv[2]==='web')main().catch(e=>{console.error('visita:',String(e?.message||e).slice(0,200));process.exit(1);});
