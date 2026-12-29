@@ -13,6 +13,8 @@ OFFICIAL='71eabff504d6da93e1ab47ff83b6cc38bb002cdad6bc8a0ab93bc6fbbe40fd72';MAX=
 KINDS={'mobile':{'package':'tv.jkanime.mobile','names':['ZZAnimeMobile.apk'],'manifest':'update-mobile.json','label':'Móvil'},
        'tv':{'package':'tv.jkanime.web','names':['ZZAnimeTV.apk'],'manifest':'update.json','label':'TV'}}
 FORBIDDEN=['android.permission.OTHER_SENSORS','android.permission.ACCESS_LOCAL_NETWORK']
+SHARE=0.4 # first share of devices for a new version
+def now():return __import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 def fail(msg):
     print('NO PUBLICADA: '+msg);summary('### No publicada\n\n'+msg);sys.exit(1)
 def summary(text):
@@ -74,14 +76,14 @@ def main():
     previous=json.loads((before/k['manifest']).read_text(encoding='utf-8'))
     # 01/12 (Robin): only the ZZAnime… copy is published now (old JKAnime… copies removed); it must match the manifest
     if any(sha(before/n)!=previous['sha256'] for n in k['names']):fail('la versión publicada no coincide con su manifiesto; no se toca nada')
-    code=check_apk(apk,kind,previous['versionCode'],bt)
+    code=check_apk(apk,kind,max(previous['versionCode'],previous.get('stopped',0)),bt)
     # copy of what is published now, to put it back if needed
     label=kind;keep=work/'keep';keep.mkdir()
     shutil.copy2(before/names[0],keep/f"{label}-{previous['versionCode']}.apk");shutil.copy2(before/k['manifest'],keep/f"{label}-{previous['versionCode']}.json")
     keep_previous(kind,previous['versionCode'],sorted(keep.iterdir()))
     out=work/'new';out.mkdir()
     for name in k['names']:shutil.copy2(apk,out/name)
-    previous.update(versionCode=code,sha256=sha(apk),bytes=apk.stat().st_size,notes=notes);previous.pop('rollout',None)
+    previous.update(versionCode=code,sha256=sha(apk),bytes=apk.stat().st_size,notes=notes);previous.pop('stopped',None);previous.update(rollout=SHARE,rolloutAt=now()) # 29/12: repartir.py opens it to everybody, or stops it
     (out/k['manifest']).write_text(json.dumps(previous,ensure_ascii=False,indent=2),encoding='utf-8')
     staging=work/'staging';staging.mkdir()
     for name in names:shutil.copy2(out/name,staging/(name+'.pending'))

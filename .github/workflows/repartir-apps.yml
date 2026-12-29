@@ -1,0 +1,46 @@
+# 29/12/2026 (Robin): freno al publicar apps. Cada media hora: si una versión se está repartiendo, la abre a todos o la para sola.
+# A mano: «parar» o «abrir» la del móvil o la de la TV.
+name: Repartir apps
+on:
+  schedule:
+    - cron: '14,44 * * * *'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'tv o mobile'
+        required: false
+        default: ''
+      orden:
+        description: 'abrir o parar (vacío = decide sola)'
+        required: false
+        default: ''
+permissions: {}
+concurrency:
+  group: publish-app
+  cancel-in-progress: false
+jobs:
+  repartir:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: |
+          python3 automation/app_release/test_publish_app.py
+          python3 automation/app_release/test_repartir.py
+      - name: Decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          APP: ${{ inputs.app }}
+          ORDEN: ${{ inputs.orden }}
+        run: python3 automation/app_release/repartir.py
