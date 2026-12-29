@@ -1,0 +1,53 @@
+name: Series nuevas y en emisión (TVmaze y Wikidata, diario)
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: zzanime-listas
+  cancel-in-progress: false
+jobs:
+  collect:
+    permissions:
+      contents: write
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: code
+      - name: Series aceptadas (repositorio privado)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          repository: ZZCoreDev/ZZAnime-datos
+          ref: provider-data
+          ssh-key: ${{ secrets.ZZ_DATA_DEPLOY_KEY }}
+          path: data
+          persist-credentials: false
+          sparse-checkout: /state/new-series.json
+          sparse-checkout-cone-mode: false
+      - name: Pruebas sin red
+        working-directory: code/automation/premieres
+        run: python3 test_listas.py
+      - name: Mirar (si algo falla se queda el archivo anterior)
+        working-directory: code/automation/premieres
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"; before="$RUNNER_TEMP/before.json"
+          gh api "repos/$GITHUB_REPOSITORY/contents/listas.json?ref=listas" -H 'Accept: application/vnd.github.raw' > "$before" 2>/dev/null || rm -f "$before"
+          python3 listas.py --accepted "$GITHUB_WORKSPACE/data/state/new-series.json" $([ -s "$before" ] && echo --before "$before") --out "$RUNNER_TEMP/out/listas.json"
+      - name: Guardar (un único commit, se reemplaza)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b listas
+          git config user.name 'ZZAnime automation' && git config user.email 'automation@users.noreply.github.com'
+          git add listas.json && git commit -q -m 'Series nuevas y en emisión: datos de TVmaze (CC BY-SA) y Wikidata (CC0)'
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:listas

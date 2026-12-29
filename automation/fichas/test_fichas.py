@@ -1,0 +1,50 @@
+import datetime,unittest,urllib.parse
+import fichas as f
+DAY=datetime.date(2026,12,29)
+def item(names,kind,year,genres=(),about='x'):
+    t=lambda v:{'mainsnak':{'datavalue':{'value':v}}}
+    return {'labels':{'es':{'value':names[0]}},'aliases':{'en':[{'value':n} for n in names[1:]]},'descriptions':{'es':{'value':about}},'claims':{'P31':[t({'id':kind})],'P136':[t({'id':g}) for g in genres],**({'P577':[t({'time':'+%d-01-01T00:00:00Z'%year,'precision':9})]} if year else {})}}
+ITEMS={'Q1':item(['Ratatouille'],'Q29168811',2007,['Q90']),'Q2':item(['Ratatouille'],'Q11424',1999),'Q3':item(['Evolution'],'Q11424',2015),'Q4':item(['Evolution'],'Q11424',2021),'Q5':item(['El Gran Viaje','The Trip'],'Q29168811',2010),'Q6':item(['Cosas'],'Q29168811',2010,['Q91'])}
+GENRES={'Q90':{'labels':{'en':{'value':'comedy film'}}},'Q91':{'labels':{'en':{'value':'hentai'}}}}
+def source(url,body=None,busy=()):
+    if body:
+        q=urllib.parse.parse_qs(body.decode())['query'][0];return {'results':{'bindings':[{'t':{'value':n},'i':{'value':'http://x/'+k}} for k,e in ITEMS.items() for n in [e['labels']['es']['value']] if '"'+n+'"@es' in q]}}
+    p=urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    if p['action']==['wbsearchentities']:return {'error':{'code':'maxlag'}} if p['search'][0] in busy else {'search':[{'id':'Q5'}] if 'viaje' in p['search'][0].lower() else []}
+    return {'entities':{i:{**ITEMS,**GENRES}[i] for i in p['ids'][0].split('|')}}
+quiet=lambda s:None
+row=lambda i,t,y=0,k='movie':{'id':i,'title':t,'kind':k,'year':y}
+class T(unittest.TestCase):
+    def test_sure_doubt_and_nothing(self):
+        o=f.look([row('a','Ratatouille',2007),row('b','Evolution'),row('c','GRAN viaje EL'),row('d','Nada de nada'),row('e','Cosas')],source,quiet)
+        self.assertEqual((o['a'][0]['q'],o['a'][0]['year'],o['a'][0]['genres']),('Q1',2007,['comedia']));self.assertEqual((o['b'][0],[c['q'] for c in o['b'][1]]),(None,['Q4','Q3']))
+        self.assertIsNone(o['c'][0]);self.assertEqual([c['q'] for c in o['c'][1]],['Q5']);self.assertEqual(o['d'],(None,[]));self.assertEqual(o['e'],(None,[]),'adult genres never')
+    def test_year_and_kind_must_agree(self):
+        self.assertEqual(f.look([row('a','Ratatouille',1950)],source,quiet)['a'],(None,[]));self.assertEqual(f.look([row('a','Ratatouille',2007,'series')],source,quiet)['a'],(None,[]))
+    def test_numbers_are_not_mixed(self):self.assertEqual((f.alike('Shrek 2',['Shrek 3']),f.alike('Shrek 2',['Shrek']),f.alike('Shrek 2 (Latino)',['shrek 2'])),(0,0,2))
+    def test_busy_source_keeps_what_it_has(self):
+        o=f.look([row('a','Ratatouille',2007),row('x','Otra cosa'),row('y','Mas cosas')],lambda u,b=None:source(u,b,['Otra cosa']),quiet);self.assertEqual(list(o),['a'])
+    def test_pick(self):
+        full={'year':2000,'genres':['drama'],'aliases':['x']};r=lambda i,t,b={},**k:{'id':i,'body':{'title':t,'kind':'movie',**b},**k}
+        rows=[r('1','Uno'),r('2','Dos',full),r('3','Tres',full,auto=['year']),r('4','Cuatro',{'year':1999}),r('5','Cinco'),r('6','Seis'),r('7','')]
+        seen={'1':{'t':'Uno','d':'2026-12-20'},'5':{'t':'Otro titulo','d':'2026-12-20'},'6':{'t':'Seis','d':'2026-10-01'}}
+        self.assertEqual([(x['id'],x['year']) for x in f.pick(rows,seen,DAY)],[('3',0),('4',1999),('5',0),('6',0)]);self.assertEqual(len(f.pick(rows,seen,DAY,2)),2)
+    def go(self,look,n=100,seen={}):
+        sent=[];said=[]
+        def editor(path,key,body=None):
+            self.assertEqual(key,'k')
+            if body is not None:sent.append(body);return {}
+            return {'seen':seen} if path.endswith('/fichas') else {'items':[{'id':str(i),'body':{'title':'Secreto %d'%i,'kind':'movie'}} for i in range(n)]}
+        f.run('k',DAY,editor,look,lambda *a:said.append(' '.join(map(str,a))));return sent,said
+    def test_run(self):
+        c={'q':'Q1','year':2000,'genres':[],'names':[],'about':''};sent,said=self.go(lambda rows:{r['id']:(c,[]) if r['id']=='0' else (None,[c]) if r['id']=='1' else (None,[]) for r in rows})
+        self.assertEqual([len(s['items']) for s in sent],[30,30,30,10,0]);self.assertEqual(sent[0]['items'][0],{'id':'0','t':'Secreto 0','sure':{'q':'Q1','y':2000,'g':[],'n':[],'a':''}});self.assertIn('doubt',sent[0]['items'][1]);self.assertEqual(len(sent[-1]['all']),100);self.assertNotIn('Secreto',said[0])
+    def test_run_stops_when_asked(self):
+        n=[0]
+        def look(rows):
+            n[0]+=1
+            if n[0]>1:raise f.Rest('429')
+            return {r['id']:(None,[]) for r in rows}
+        self.assertEqual([len(s['items']) for s in self.go(look)[0]],[30,0])
+    def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r:{},5)
+if __name__=='__main__':unittest.main()

@@ -1,0 +1,28 @@
+name: Datos que faltan en las fichas (Wikidata, diario)
+on:
+  schedule:
+    - cron: '13 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: zzanime-fichas
+  cancel-in-progress: false
+jobs:
+  fill:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pruebas sin red
+        working-directory: automation/fichas
+        run: python3 test_fichas.py
+      - name: Buscar despacio y dejarlo en el editor (aquí no se escribe ningún título)
+        working-directory: automation/fichas
+        env:
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+        run: python3 fichas.py

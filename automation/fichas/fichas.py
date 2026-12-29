@@ -1,0 +1,154 @@
+"""Year, genres and other names of the editor fichas that came without them (Robin, 29/12/2026: «prepara todas»).
+Source: Wikidata, public domain (CC0). Every day a few fichas are looked up by their exact title. What is sure goes to the editor,
+which shows it only where the ficha has nothing; what is not sure goes there too, for Robin to choose. Nothing is ever written in the
+fichas, and nothing about them is written in this public repository or its log.
+"""
+import datetime,hashlib,json,os,re,sys,time,unicodedata,urllib.error,urllib.parse,urllib.request
+EDITOR='https://editor.zzanime.uk';SPARQL='https://query.wikidata.org/sparql?format=json';ENTITIES='https://www.wikidata.org/w/api.php?'
+AGENT='Mozilla/5.0 (compatible; CatalogueMetadata/1.0)';PAUSE=3;SLOW=8;BATCH=30;PER_DAY=240;AGAIN=60
+FILM={'Q11424','Q24869','Q202866','Q29168811','Q20650540','Q17517379','Q24862','Q506240','Q229390','Q226730','Q24856','Q93204','Q52207399','Q18011172','Q1261214','Q220898','Q10590726','Q26225765','Q28968511','Q97178767','Q17013749'}
+SERIES={'Q5398426','Q581714','Q63952888','Q117467246','Q1259759','Q220898','Q113671041','Q526877','Q21188110','Q1107','Q11086742','Q113687694','Q28195059'}
+DRAWN={'Q202866','Q29168811','Q20650540','Q17517379','Q581714','Q63952888','Q117467246','Q220898','Q1107','Q11086742','Q113671041','Q113687694','Q28968511','Q10590726'}
+WORDS=(('action','accion'),('adventure','aventura'),('comedy','comedia'),('comedic','comedia'),('drama','drama'),('fantasy','fantasia'),('horror','terror'),('science fiction','sci-fi'),('roman','romance'),
+       ('mystery','misterio'),('thriller','thriller'),('crime','policial'),('detective','policial'),('police','policial'),('war film','militar'),('military','militar'),('histor','historico'),('music','musica'),
+       ('sport','deportes'),('superhero','super-poderes'),('martial arts','artes-marciales'),('parod','parodia'),('mecha','mecha'),('supernatural','sobrenatural'),('psycholog','psicologico'),('vampire','vampiros'),
+       ('isekai','isekai'),('slice of life','cosas-de-la-vida'),('magic','magia'),('samurai','samurai'),('space opera','space'))
+ADULT=('hentai','porn','erotic')
+class Rest(Exception):"""The source asks for a rest."""
+def ask(url,body=None):
+    q=urllib.request.Request(url,data=body,headers={'User-Agent':AGENT,'Accept':'application/json'})
+    for turn in range(2):
+        try:
+            with urllib.request.urlopen(q,timeout=70) as r:return json.loads(r.read(20_000_000))
+        except urllib.error.HTTPError as e:
+            if e.code in(429,503):
+                after=str(e.headers.get('Retry-After') or '');after=int(after) if after.isdigit() else 60
+                if turn or after>300:raise Rest(e.code)
+                time.sleep(after+5);continue
+            if turn or e.code<500:raise
+        except (urllib.error.URLError,TimeoutError):
+            if turn:raise
+        time.sleep(15)
+def normal(t):
+    t=unicodedata.normalize('NFD',str(t or '').lower());return ' '.join(re.sub(r'[^a-z0-9 ]',' ',re.sub(r"[\u0300-\u036f'’]",'',t).replace('&',' y ')).split())
+def variants(title):
+    """The ways Wikidata may write a title: its search is exact, capital letters included."""
+    t=re.sub(r'\s*\([^)]*\)\s*$','',title).strip();out=[title.strip(),t]
+    for a,b in ((': ',' - '),(' - ',': '),(': ',', '),(': ','. '),('. ',': '),('Scooby Doo','Scooby-Doo'),('Scooby-Doo','Scooby Doo'),(' y ',' & '),(' & ',' y '),('¡',''),('…','...')):
+        if a in t:out.append(t.replace(a,b))
+    m=re.match(r'(.+?): (.)(.*)',t)
+    if m:out+=[m[1]+': '+m[2].swapcase()+m[3],m[1]+' '+m[2].lower()+m[3]]
+    small=re.sub(r'\b(De|Del|La|El|Los|Las|Y|En|Con|Un|Una|A|Al|Por|Para)\b',lambda x:x[1].lower() if x.start() else x[1],t);out+=[small,t[:1].upper()+t[1:].lower()]
+    return list(dict.fromkeys(x for x in out if len(x)>1))[:14]
+def quote(t):return '"'+t.replace('\\','\\\\').replace('"','\\"').replace('\n',' ')+'"'
+def candidates(titles,ask,wait):
+    """title -> Wikidata items with exactly that name."""
+    of={}
+    for t in titles:
+        for v in variants(t):of.setdefault(v,set()).add(t)
+    values=' '.join(quote(v)+'@'+l for v in of for l in('es','en','mul'));wait(PAUSE)
+    q='SELECT DISTINCT ?t ?i WHERE{VALUES ?t{%s} {?i rdfs:label ?t}UNION{?i skos:altLabel ?t} ?i wdt:P31 ?c. VALUES ?c{%s}}'%(values,' '.join('wd:'+c for c in sorted(FILM|SERIES)))
+    found={}
+    for b in ask(SPARQL,urllib.parse.urlencode({'query':q}).encode())['results']['bindings']:
+        for t in of.get(b['t']['value'],()):found.setdefault(t,set()).add(b['i']['value'].rsplit('/',1)[-1])
+    return found
+def search(title,ask,wait):
+    """For the titles that are not written exactly the same (capitals, accents): the items that begin like that."""
+    words=re.sub(r'\([^)]*\)\s*$','',title).strip();wait(SLOW)
+    d=ask(ENTITIES+urllib.parse.urlencode({'action':'wbsearchentities','search':words[:120],'language':'es','uselang':'es','type':'item','limit':10,'format':'json','maxlag':5}))
+    if 'error' in d:raise Rest(str(d['error'].get('code')))
+    return [x['id'] for x in d.get('search') or [] if re.fullmatch(r'Q\d+',x.get('id',''))]
+SMALL={'la','el','los','las','de','del','y','and','the','of','a','en','un','una','pelicula','movie','film'}
+def alike(title,names):
+    """2 the same name, 1 it looks like it (the numbers must be the same), 0 no."""
+    t=normal(re.sub(r'\([^)]*\)\s*$','',title));mine=set(t.split())-SMALL;best=0
+    for n in names:
+        k=normal(n)
+        if k and k in(t,normal(title)):return 2
+        other=set(k.split())-SMALL
+        if mine and other and {w for w in mine if w.isdigit()}=={w for w in other if w.isdigit()} and len(mine&other)/len(mine|other)>=.6:best=1
+    return best
+def entities(ids,props,ask,wait):
+    out={};ids=sorted(ids)
+    for i in range(0,len(ids),50):
+        wait(SLOW);d=ask(ENTITIES+urllib.parse.urlencode({'action':'wbgetentities','ids':'|'.join(ids[i:i+50]),'props':props,'languages':'es|en|ja|es-419|mul','format':'json','maxlag':5}))
+        if 'error' in d:raise Rest(str(d['error'].get('code')))
+        out.update(d.get('entities') or {})
+    return out
+def values(e,prop):
+    rows=(e.get('claims') or {}).get(prop,[]);best=[r for r in rows if r.get('rank')!='deprecated']
+    return [r['mainsnak']['datavalue']['value'] for r in best if 'datavalue' in r.get('mainsnak',{})]
+def ids_of(e,prop):return [v['id'] for v in values(e,prop) if isinstance(v,dict) and 'id' in v]
+def year_of(e):
+    ys=[int(v['time'][1:5]) for p in('P577','P580') for v in values(e,p) if v.get('precision',0)>=9 and re.match(r'\+\d{4}',v.get('time',''))];return min(ys) if ys else 0
+def slugs(names):
+    out=[]
+    for n in names:
+        for word,slug in WORDS:
+            if word in n and slug not in out and not(word=='roman' and 'romance' not in n and 'romantic' not in n):out.append(slug)
+    return out[:6]
+def candidate(qid,e,genre_names,title):
+    kinds=set(ids_of(e,'P31'));g=[genre_names.get(i,'') for i in ids_of(e,'P136')];lab=e.get('labels') or {};al=e.get('aliases') or {}
+    names=[lab.get(l,{}).get('value') for l in('es','en')]+[v.get('text') for v in values(e,'P1476') if isinstance(v,dict)]+[a['value'] for l in('es','en') for a in al.get(l,[])]
+    seen={normal(title)};other=[]
+    for n in names:
+        k=normal(n)
+        if n and len(k)>=3 and len(n)<=80 and k not in seen:seen.add(k);other.append(n)
+    every=[v['value'] for v in lab.values() if 'value' in v]+[a['value'] for v in al.values() for a in v]+[v.get('text') for v in values(e,'P1476') if isinstance(v,dict)]
+    return {'q':qid,'alike':alike(title,every),'year':year_of(e),'genres':slugs(g),'names':other[:4],'film':bool(kinds&FILM),'series':bool(kinds&SERIES),'drawn':bool(kinds&DRAWN) or any('anim' in x for x in g),
+            'adult':any(w in x for x in g for w in ADULT),'about':((e.get('descriptions') or {}).get('es') or (e.get('descriptions') or {}).get('en') or {}).get('value','')[:120]}
+def decide(row,found):
+    """(sure, doubts). Sure: the only one that can be. In doubt, up to four for Robin to choose."""
+    year=row.get('year') or 0;right=[c for c in found if not c['adult'] and (c['film'] if row['kind']=='movie' else c['series'])]
+    near=[c for c in right if c['alike']==1 and (not year or not c['year'] or abs(c['year']-year)<=1)];right=[c for c in right if c['alike']==2]
+    if year:right=[c for c in right if not c['year'] or abs(c['year']-year)<=1]
+    drawn=[c for c in right if c['drawn']]
+    if len(right)==1 and (drawn or year and right[0]['year']):return right[0],[]
+    # Several with that name: the drawn one, unless the name is so common that it says nothing.
+    if len(drawn)==1 and (year or len(normal(row['title']).split())>=3):return drawn[0],[]
+    return None,sorted((c for c in right or near if c['year'] or c['about']),key=lambda c:(not c['drawn'],-(c['year'] or 0)))[:4]
+def look(rows,ask=ask,wait=time.sleep):
+    """id -> (sure, doubts) for these fichas."""
+    found=candidates([r['title'] for r in rows],ask,wait);busy=False
+    for r in rows:
+        if r['title'] not in found:
+            try:found[r['title']]=set(search(r['title'],ask,wait))
+            except Rest:busy=True;break  # the rest, another day
+    if busy:rows=[r for r in rows if r['title'] in found]
+    qids={q for s in found.values() for q in s}
+    e=entities(qids,'labels|aliases|claims|descriptions',ask,wait) if qids else {}
+    g={i for x in e.values() for i in ids_of(x,'P136')};names={k:((v.get('labels') or {}).get('en') or {}).get('value','').lower() for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
+    return {r['id']:decide(r,[candidate(q,e[q],names,r['title']) for q in sorted(found.get(r['title'],())) if q in e]) for r in rows}
+def gaps(row):
+    """What the ficha itself does not have (what was filled in by this task does not count as written)."""
+    b=row.get('body') or {};auto=row.get('auto') or [];return [k for k in('year','genres','aliases') if k in auto or not b.get(k)]
+def pick(rows,seen,today,limit=PER_DAY):
+    """The fichas to look up today: with gaps, and never seen, with another title or seen long ago."""
+    old=(today-datetime.timedelta(days=AGAIN)).isoformat();new=[];again=[]
+    for r in rows:
+        b=r.get('body') or {};t=str(b.get('title') or '').strip()
+        if not t or len(t)>200 or any(ord(c)<32 for c in t) or not gaps(r):continue
+        s=seen.get(r['id']);x={'id':r['id'],'title':t,'kind':'movie' if b.get('kind')=='movie' else 'series','year':0 if 'year' in gaps(r) else int(b['year'])}
+        if not s or s.get('t')!=t:new.append(x)
+        elif str(s.get('d'))<=old:again.append((str(s['d']),x))
+    return (new+[x for _,x in sorted(again,key=lambda p:p[0])])[:limit]
+def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a':c['about']}
+def editor(path,key,body=None):
+    q=urllib.request.Request(EDITOR+path,data=None if body is None else json.dumps(body).encode(),headers={'X-ZZ-Cloud':key,'User-Agent':'ZZAnime-Fichas/1','Content-Type':'application/json'})
+    with urllib.request.urlopen(q,timeout=60) as r:return json.loads(r.read(60_000_000))
+def run(key,today,editor=editor,look=look,say=print):
+    seen=editor('/api/cloud/fichas',key).get('seen') or {};rows=editor('/api/catalogue-all',key).get('items') or []
+    if len(rows)<100:raise ValueError('few fichas')  # an empty answer must not make it forget everything
+    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest=False
+    for i in range(0,len(todo),BATCH):
+        part=todo[i:i+BATCH]
+        try:out=look(part)
+        except Rest:rest=True;break
+        items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
+        if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
+        if len(items)<len(part):rest=True;break
+    editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every})
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'rest' if rest else '');return done
+if __name__=='__main__':
+    try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
+    except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title
