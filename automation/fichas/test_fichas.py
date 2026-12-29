@@ -59,5 +59,10 @@ class T(unittest.TestCase):
             if n[0]>1:raise f.Rest('429')
             return {r['id']:(None,[]) for r in rows}
         self.assertEqual([len(s['items']) for s in self.go(look)[0]],[30,0])
+    def test_episode_zero(self):
+        syn='Un ninja con un zorro dentro quiere ser el jefe de su aldea.';meta={'https://jkanime.net/Naruto/':['','','','',syn],'https://jkanime.net/corta/':['','','','','Corta.']}
+        r=lambda i,slug,s,**k:{'id':i,'body':{'title':'T: Episodio 0','aliases':['capitulo-0:'+slug] if slug else ['Otro'],'synopsis':s},**k}
+        rows=[r('1','naruto','Episodio 0 de T.'),r('2','naruto',''),r('3','naruto','La escrita a mano.'),r('4','corta',''),r('5','no-esta',''),r('6','',''),r('7','naruto',syn,auto=['synopsis'])]
+        self.assertEqual([x['id'] for x in f.synopses(rows,meta)],['1','2','7']);self.assertEqual(f.synopses(rows,meta)[0],{'id':'1','t':'T: Episodio 0','s':syn})
     def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r,limits:{},5)
 if __name__=='__main__':unittest.main()

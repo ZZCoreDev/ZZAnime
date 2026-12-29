@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {round,tell,cloudflare} from './mira.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {round,tell,cloudflare,remember} from './mira.mjs';
 const A='aaaaaaaa-0000-4000-8000-000000000000',B='bbbbbbbb-0000-4000-8000-000000000000',C='cccccccc-0000-4000-8000-000000000000',wait=async()=>{},now=1e12;
 /** which: what each version answers to a visit */
 const world=(live,which,o={})=>{const w={live,puts:[],visits:0};w.cf={live:async()=>{if(o.noread)throw Error('x');return w.live;},put:async id=>{if(o.noput)throw Error('x');w.puts.push(id);w.live=id;}};w.visit=async()=>{const r=which[w.live];w.visits++;o.after?.(w);return Array.isArray(r)?r:r(w);};return w;};
@@ -17,3 +17,6 @@ test('Cloudflare: la última publicación entera, y la vuelta atrás pide el 100
  await assert.rejects(cloudflare('a','t',async()=>Response.json({success:false},{status:403})).live(),/403/);});
 test('un solo aviso abierto, que se cierra solo',async()=>{let open=[];const log=[],gh=async(m,p,b)=>{log.push(m+' '+p.split('?')[0]);if(m==='GET')return open;if(m==='POST'&&p==='/issues')open=[{number:7,body:b.body}];if(m==='PATCH')open=b.state==='closed'?[]:[{number:7,body:b.body}];return {};};
  assert.equal(await tell(gh,null),'none');assert.equal(await tell(gh,''),'none');assert.equal(await tell(gh,'a'),'open');assert.equal(await tell(gh,'a'),'same');assert.equal(await tell(gh,'b'),'updated');assert.equal(await tell(gh,''),'closed');assert.equal(open.length,0);});
+test('la velocidad se guarda con su versión, quince días, y no se pierde cuando no se mide',()=>{const v='11111111-1111-4111-8111-111111111111',now=20*864e5,mem={good:v,at:now};let m=remember(mem,{speed:[{at:now-16*864e5,ms:900,v},{at:now-864e5,ms:950,v},{at:1,ms:'x',v},null,{at:now-5,ms:9,v:'mala'}]},1200,now);
+ assert.deepEqual(m,{...mem,speed:[{at:now-864e5,ms:950,v},{at:now,ms:1200,v}]});m=remember(mem,m,0,now);assert.equal(m.speed.length,2);assert.equal(remember({},null,1200,now).speed.length,0,'sin versión no se apunta');
+ for(let i=0;i<200;i++)m=remember(mem,m,1000+i,now);assert.equal(m.speed.length,130);});

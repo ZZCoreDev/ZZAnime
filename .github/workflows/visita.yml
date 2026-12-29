@@ -15,7 +15,7 @@ jobs:
       issues: write
     if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
         with:
@@ -27,7 +27,7 @@ jobs:
       - name: Piezas y pruebas sin red
         run: |
           npm ci --ignore-scripts --no-audit --no-fund --prefix automation/playback-probe
-          node --test automation/visita/test_mira.mjs
+          node --test automation/visita/test_mira.mjs automation/visita/test_ensayo.mjs
       - name: Visitar
         env:
           GH_TOKEN: ${{ github.token }}

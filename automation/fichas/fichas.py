@@ -145,7 +145,17 @@ def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a'
 def editor(path,key,body=None):
     q=urllib.request.Request(EDITOR+path,data=None if body is None else json.dumps(body).encode(),headers={'X-ZZ-Cloud':key,'User-Agent':'ZZAnime-Fichas/1','Content-Type':'application/json'})
     with urllib.request.urlopen(q,timeout=60) as r:return json.loads(r.read(60_000_000))
-def run(key,today,editor=editor,look=look,say=print):
+def synopses(rows,meta):
+    """30/12/2026: the «Episodio 0» fichas that only say so get the synopsis of their series, which is already in our catalogue."""
+    of={k.lower():v[4].strip() for k,v in meta.items() if isinstance(v,list) and len(v)>4};out=[]
+    for r in rows:
+        b=r.get('body') or {};t=str(b.get('title') or '').strip();slug=next((a[11:].lower() for a in b.get('aliases') or [] if str(a).startswith('capitulo-0:')),'');s=of.get('https://jkanime.net/%s/'%slug,'')
+        mine=str(b.get('synopsis') or '').strip()
+        if slug and t and 30<=len(s)<=600 and not any(ord(c)<32 for c in s) and ('synopsis' in(r.get('auto') or []) or not mine or re.fullmatch(r'Episodio 0 de .{1,200}\.',mine)):out.append({'id':r['id'],'t':t,'s':s})
+    return out[:200]
+def series_meta():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','hourly','series-meta.json'),encoding='utf8') as f:return json.load(f)
+def run(key,today,editor=editor,look=look,say=print,meta=series_meta):
     seen=editor('/api/cloud/fichas',key).get('seen') or {};rows=editor('/api/catalogue-all',key).get('items') or []
     if len(rows)<100:raise ValueError('few fichas')  # an empty answer must not make it forget everything
     every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest='';limits={}
@@ -155,8 +165,8 @@ def run(key,today,editor=editor,look=look,say=print):
         except Rest as e:rest='rest: '+str(e);break
         items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
         if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
-    editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every})
-    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
+    zero=synopses(rows,meta());editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every,'syn':zero})
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'episode 0 with synopsis',len(zero),rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
 if __name__=='__main__':
     try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
     except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title

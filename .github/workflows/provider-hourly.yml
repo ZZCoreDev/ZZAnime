@@ -66,6 +66,7 @@ jobs:
           python3 test_voe_consumer.py
           python3 test_old_chapter_verify.py
           python3 test_link_health.py
+          python3 test_portada.py
           python3 test_flv_mega_build.py
           node test_identities.cjs
           node test_device_sig.mjs
@@ -173,6 +174,16 @@ jobs:
           # 10/12 (Robin): el editor cifra y manda los avisos; misma llave de la nube. Nunca se imprime.
           ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
         run: python3 web_push_feed.py
+      # 30/12/2026 (Robin): una vez al día, las series de la portada que él no fija. Si falla, se queda la de ayer.
+      - name: Renovar la portada del Inicio
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+        run: python3 portada.py
       # 15/12/2026 (Robin): imagen propia de cada capítulo nuevo. Si falla, la vuelta de capítulos sigue igual.
       # La búsqueda abre páginas e imágenes de fuera: va como otro usuario, sin acceso a ninguna llave (chapter_isolated.sh). La llave de Cloudflare solo entra en el paso que publica.
       - name: Buscar la imagen de los capítulos nuevos
