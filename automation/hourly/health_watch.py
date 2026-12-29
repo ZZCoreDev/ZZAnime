@@ -10,7 +10,8 @@ HOUR=3600;DAY=86400
 NEWS_HOURS=3;LINK_HEALTH_HOURS=3;WORKER_HOURS=24;FAILED_RISE=0.05;ZERO_RUNS=3
 INDEX_LIMIT=int(1.8*1024*1024)
 # Known secret expiry dates (Robin, 31/10/2026); warned 30 days ahead.
-SECRETS={'GH_DISPATCH_TOKEN':'2027-01-28','ZZ_CLOUDFLARE_TOKEN':'2027-10-27'}
+# 29/12: the clock now uses its own GitHub App key, which does not expire; the old token is only a spare (None = never warn, close its issue).
+SECRETS={'GH_DISPATCH_TOKEN':None,'ZZ_CLOUDFLARE_TOKEN':'2027-10-27'}
 SECRET_NOTICE=30*DAY
 LABEL='vigia'
 # 9/11/2026: the daily-cap reports (quota.mjs) of the channel (series; cloud key X-ZZ-Cloud = secret ZZ_CHANNEL_KEY)
@@ -134,7 +135,7 @@ def task_alarms(alarm,runs,now,memory):
     if runs.get('clock') is not None:
         at=runs['clock']
         alarm('reloj',now-at>CLOCK_HOURS*HOUR,'El reloj que lanza las tareas está parado',
-            f'Última vez que lanzó algo: {iso(at) if at>=0 else "nunca"}. Sin él, los capítulos nuevos, la renovación y las revisiones van a merced de GitHub. Lo más probable: la llave GH_DISPATCH_TOKEN ha caducado o el Worker zzanime-new-episodes no funciona.')
+            f'Última vez que lanzó algo: {iso(at) if at>=0 else "nunca"}. Sin él, los capítulos nuevos, la renovación y las revisiones van a merced de GitHub. Lo más probable: la app de GitHub «ZZAnime reloj» se ha desinstalado o el Worker zzanime-new-episodes no funciona.')
     # A task seen for the first time without any good run gets its whole margin before warning.
     since=memory.setdefault('tasksSince',{});late=[]
     for file,at in runs['tasks'].items():
@@ -184,6 +185,7 @@ def check(folder,now,memory,quota=False,editor_quota=False,usage=None,runs=None)
     alarm('worker',now-quiet_since>WORKER_HOURS*HOUR,'El Worker de ayuda no recibe peticiones desde hace 24 h',
         f'Última vez con peticiones: {iso(memory["workerRequestsAt"]) if "workerRequestsAt" in memory else "nunca vista"}. Hoy: {worker.get("today")}.')
     for name,date in SECRETS.items():
+        if date is None:alarm('secreto-'+name,False,f'El secreto {name} ya no caduca','');continue
         left=stamp(date+'T00:00:00+00:00')-now
         alarm('secreto-'+name,left<=SECRET_NOTICE,f'El secreto {name} caduca el {date}',
             f'Quedan {max(0,int(left//DAY))} días. Renuévalo y actualiza la fecha en automation/hourly/health_watch.py (SECRETS).')

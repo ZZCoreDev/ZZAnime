@@ -21,8 +21,8 @@ class HealthWatchTests(unittest.TestCase):
     def test_healthy_data_raises_nothing_but_secrets_are_dated(self):
         with tempfile.TemporaryDirectory() as d:
             healthy(d);self.assertEqual(self.failing(d)[0],[])
-            later=datetime.datetime(2027,1,1,tzinfo=datetime.timezone.utc).timestamp()
-            r,_=h.check(d,later,{});self.assertTrue(r['secreto-GH_DISPATCH_TOKEN'][0]);self.assertFalse(r['secreto-ZZ_CLOUDFLARE_TOKEN'][0])
+            later=datetime.datetime(2027,10,1,tzinfo=datetime.timezone.utc).timestamp()
+            r,_=h.check(d,later,{});self.assertFalse(r['secreto-GH_DISPATCH_TOKEN'][0]);self.assertTrue(r['secreto-ZZ_CLOUDFLARE_TOKEN'][0])
     def test_cloudflare_usage_alarm(self):
         # 10/11: warn when today's Worker requests pass 50,000 of the 100,000 free ones.
         with tempfile.TemporaryDirectory() as d:
