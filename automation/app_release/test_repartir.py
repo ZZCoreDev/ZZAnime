@@ -34,7 +34,7 @@ class Hub:
         raise AssertionError(a)
     def man(s):return json.loads(s.rel[p.TAG]['update.json'][1])
 def go(h,crashes=0,order=''):
-    p.api,p.run=h.api,h.run;r.crash_count=lambda k,c:crashes if type(crashes) is int else (_ for _ in ()).throw(OSError('red'));return r.one('tv',order,NOW)
+    p.api,p.run=h.api,h.run;r.crash_count=lambda k,c:crashes if type(crashes) is int else (_ for _ in ()).throw(OSError('red'));return r.one('tv',order,NOW,{'tv':{'code':320,'result':'bien'}})
 h=Hub();assert go(h)=='abrir';m=h.man();assert m['versionCode']==320 and 'rollout' not in m and 'rolloutAt' not in m and m['notes']=='Nueva' and h.rel[p.TAG]['ZZAnimeTV.apk'][1]==b'apk-320' and h.flows==['gitlab-mirror.yml'] and go(h)=='abierta'
 h=Hub(hours=2);b=dict(h.rel[p.TAG]);assert go(h)=='esperar' and h.rel[p.TAG]==b
 h=Hub(hours=1);assert go(h,3)=='parar';m=h.man();assert m['versionCode']==319 and m['stopped']==320 and 'rollout' not in m and h.rel[p.TAG]['ZZAnimeTV.apk'][1]==b'apk-319' and h.rel[p.TAG]['ZZAnimeMobile.apk'][1]==b'otra' and h.issues==['TV 320: parada sola por cierres']
@@ -57,4 +57,19 @@ def cruza(*a,**k):
 h.run=cruza
 try:go(h);raise SystemExit('debía fallar')
 except RuntimeError:assert h.man()['versionCode']==321,'si se publica otra a la vez, manda la nueva'
+# 30/12/2026: el probador de aparatos simulados
+assert [r.decide(*x) for x in [(.4,7,0,2,'bien'),(.4,7,0,2,''),(.4,7,0,2,'no'),(.4,25,0,0,''),(.4,1,0,0,'mal'),(1,1,0,0,'mal')]]==['abrir','esperar','esperar','abrir','parar','abierta']
+def con(h,x,crashes=0):p.api,p.run=h.api,h.run;r.crash_count=lambda k,c:crashes;codes={};return r.one('tv','',NOW,x,codes),codes
+bien={'tv':{'code':320,'result':'bien'}};mal={'tv':{'code':320,'result':'mal'}};otra={'tv':{'code':319,'result':'mal'}}
+assert con(Hub(),bien)==('abrir',{'tv':320}) and con(Hub(),{})[0]=='esperar' and con(Hub(),otra)[0]=='esperar' and con(Hub(share=1),mal)==('abierta',{'tv':320})
+h=Hub(hours=1);assert con(h,mal)[0]=='parar' and h.man()['versionCode']==319 and h.issues==[]
+class Tester:
+    def __init__(s,ago=None):s.runs=[{'created_at':iso(ago)}] if ago is not None else [];s.asked=[]
+    def api(s,path):return {'workflow_runs':s.runs}
+    def run(s,*a):s.asked.append(a[3]);return ''
+def pide(x,ago=None):t=Tester(ago);p.api,p.run=t.api,t.run;y=r.ask_tester(x,{'tv':320},NOW);assert y==bool(t.asked);return y
+assert pide({}) and pide(otra) and pide({},2) and pide({'tv':{'code':320,'result':'no','tries':2}})
+assert not pide({},1) and not pide(bien) and not pide(mal) and not pide({'tv':{'code':320,'result':'no','tries':3}})
+def roto(*a):raise OSError('red')
+p.run=roto;assert r.tests()=={};p.run=lambda *a:'{"schema":1,"tv":{}}';assert r.tests()['tv']=={};p.run=lambda *a:'{"schema":2}';assert r.tests()=={}
 print('repartir apps: abre, espera, para y no decide a ciegas OK')

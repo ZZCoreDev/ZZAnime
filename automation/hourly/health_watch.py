@@ -6,6 +6,7 @@ per failing kind (label «vigia», marker <!-- vigia:<kind> -->). An issue is up
 changes and closed by itself, with a comment, once the check passes again. GitHub mails the owner."""
 from pathlib import Path
 import argparse,datetime,gzip,hashlib,json,os,urllib.error,urllib.request
+import did_something
 HOUR=3600;DAY=86400
 NEWS_HOURS=3;LINK_HEALTH_HOURS=3;WORKER_HOURS=24;FAILED_RISE=0.05;ZERO_RUNS=3
 INDEX_LIMIT=int(1.8*1024*1024)
@@ -31,7 +32,7 @@ LINK_HEALTH_ON=False;PROBE_DAYS=3
 CLOCK_HOURS=3
 TASKS={'guardian.yml':('Guardián',4),'informe-actualizaciones.yml':('Informe de actualizaciones',4),'catalogue-maintenance.yml':('Mantenimiento del catálogo',36),
     'gitlab-mirror.yml':('Copia de versiones en GitLab',36),'synopsis-es.yml':('Sinopsis en español',60),'manual-links.yml':('Enlaces de tus fichas',60),
-    'supabase-backup.yml':('Copia semanal de la base',9*24),'supabase-restore-test.yml':('Prueba de restaurar la copia',9*24)}
+    'supabase-backup.yml':('Copia semanal de la base',9*24),'supabase-restore-test.yml':('Prueba de restaurar la copia',9*24),'examen-seguridad.yml':('Examen de seguridad',9*24)}
 def stamp(value):
     if isinstance(value,(int,float)):return float(value)
     try:return datetime.datetime.fromisoformat(str(value).replace('Z','+00:00')).timestamp()
@@ -142,7 +143,7 @@ def task_alarms(alarm,runs,now,memory):
         name,hours=TASKS[file];first=since.setdefault(file,now)
         if now-(at if at>=0 else first)>hours*HOUR:late.append(f'- {name}: última vez bien {iso(at) if at>=0 else "nunca"}')
     if runs['tasks']:alarm('tareas',late,'Hay tareas automáticas sin terminar bien desde hace demasiado','\n'.join(late))
-def check(folder,now,memory,quota=False,editor_quota=False,usage=None,runs=None):
+def check(folder,now,memory,quota=False,editor_quota=False,usage=None,runs=None,idle=None):
     """{kind: (failing, title, body)} and the updated memory. quota / editor_quota (channel / editor daily-cap reports):
     report dict, None if unreadable, False if not checked."""
     out={};memory=dict(memory or {})
@@ -150,6 +151,8 @@ def check(folder,now,memory,quota=False,editor_quota=False,usage=None,runs=None)
     reports={s:r for s,r in (('canal',quota),('editor',editor_quota)) if r is not False}
     if reports:quota_bans(alarm,reports,now,memory)
     if runs:task_alarms(alarm,runs,now,memory)
+    # 30/12/2026: tasks that end well without having done anything (did_something.py); None = not looked at this time.
+    if idle is not None:alarm('sin-hacer',idle,'Hay tareas que acaban bien pero no hacen nada','\n'.join(idle)+'\n\nNo han dado ningún error: por eso no salen como fallidas.')
     if usage is not None:
         total=sum(usage.values())
         alarm('consumo',total>USAGE_WARN,'Consumo de Cloudflare muy alto hoy',f'Hoy van {total} peticiones de 100.000 gratuitas (lo normal son unas 11.000). Si se agotan, hasta las 00:00 UTC la app no recibe fichas ni enlaces nuevos. Por servidor: '+', '.join(f'{k}: {v}' for k,v in sorted(usage.items(),key=lambda x:-x[1]))+'.')
@@ -235,8 +238,8 @@ def main():
     key=os.environ.get('ZZ_CHANNEL_KEY','')
     editor_key=os.environ.get('ZZ_EDITOR_CLOUD_KEY','')
     cf=os.environ.get('CLOUDFLARE_API_TOKEN','');usage=cloudflare_usage(cf,datetime.datetime.fromtimestamp(now,datetime.timezone.utc).strftime('%Y-%m-%d')) if cf else None
-    token=os.environ.get('GH_TOKEN','');runs=task_runs(GitHub(os.environ['GITHUB_REPOSITORY'],token)) if token else None
-    results,memory=check(args.data,now,memory,fetch_quota(key) if key else False,fetch_quota(editor_key,EDITOR_QUOTA_URL) if editor_key else False,usage,runs)
+    token=os.environ.get('GH_TOKEN','');gh=GitHub(os.environ['GITHUB_REPOSITORY'],token) if token else None;runs=task_runs(gh) if gh else None;idle=did_something.look(gh,memory.setdefault('did',{})) if gh else None
+    results,memory=check(args.data,now,memory,fetch_quota(key) if key else False,fetch_quota(editor_key,EDITOR_QUOTA_URL) if editor_key else False,usage,runs,idle)
     memory_path.parent.mkdir(parents=True,exist_ok=True);memory_path.write_text(json.dumps(memory,sort_keys=True),encoding='utf-8')
     failing=sorted(k for k,(f,_,_) in results.items() if f);print(json.dumps({'failing':failing,'checked':len(results),'aiCalls':0}))
     if not args.dry_run:print(json.dumps({'issues':sync(GitHub(os.environ['GITHUB_REPOSITORY'],os.environ['GH_TOKEN']),results,now)}))

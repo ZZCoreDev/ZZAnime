@@ -39,8 +39,14 @@ class T(unittest.TestCase):
         self.assertEqual((r['slug'],r['genres'],r['status'],r['year'],r['names']),('demons-crest',['accion','fantasia'],'currently',2027,["Devil's Crest"]));self.assertTrue(r['image'] and r['page'])
         long='Kyouran Reijou Nia Liston: Byoujaku Reijou';s=[show(6,'Nia Liston',[(1,'2026-10-06','2027-01-05')],[long,'Kyouran Reijou Nia Liston Byoujaku'])]
         twin={J%'kyouran-reijou-nia-liston':{'title':'Kyouran Reijou Nia Liston'}}
-        self.assertEqual(run(s,accepted=twin,catalogue=[(long,2026)])[0]['news'],[],'the same series with a shorter name');self.assertEqual(len(run(s,accepted=twin,catalogue=[(long,2011)])[0]['news']),1)
+        self.assertEqual(run(s,accepted=twin,catalogue=[(long,2026,J%'nia')])[0]['news'],[],'the same series with a shorter name');self.assertEqual(len(run(s,accepted=twin,catalogue=[(long,2011,J%'nia')])[0]['news']),1)
         self.assertEqual(run(s,accepted={J%'chii-fuyo':{'title':'Chii Fuyo'}})[0]['news'],[],'unknown');self.assertEqual(run([show(6,'X Y Z',[(1,'2027-01-06',None)],genres=('Adult',))],accepted={J%'x':{'title':'X Y Z'}})[0]['news'],[])
+    def test_a_new_season_enters_in_its_saga(self):
+        s=[show(9,'Bookworm',[(1,'2019-10-03','2019-12-26'),(2,'2020-04-05','2020-06-21'),(4,'2026-04-05','2026-09-20')],['Honzuki no Gekokujou'])];new={J%'honzuki-4':{'title':'Honzuki no Gekokujou 4th Season'}}
+        ours=[('Honzuki no Gekokujou 2nd Season',2020,J%'honzuki-2'),('Honzuki no Gekokujou',2019,J%'honzuki'),('Honzuki no Gekokujou',1990,J%'otra'),('Honzuki no Gekokujou Gaiden',2020,J%'gaiden'),('Otra Cosa',2019,J%'cosa')]
+        d,_=run(s,accepted=new,catalogue=ours);self.assertEqual(d['news'][0]['saga'],['honzuki','honzuki-2'],'by year; another year or a longer name is not it');self.assertEqual(d['loose'],[])
+        d,_=run(s,accepted=new);self.assertEqual((d['news'][0]['saga'],d['loose']),([],['honzuki-4']),'a continuation of something we do not have is left for Robin')
+        d,_=run([show(5,'Nueva Obra',[(1,'2027-01-06',None)])],accepted={J%'nueva':{'title':'Nueva Obra'}});self.assertEqual((d['news'][0]['saga'],d['loose']),([],[]))
     def test_failures_keep_what_there_was(self):
         def down(url,body=None):raise OSError('down')
         old={'news':[{'slug':'aa','title':'A'}],'ended':{'k':'2027-01-01'},'shows':{}}

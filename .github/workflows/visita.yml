@@ -27,7 +27,7 @@ jobs:
       - name: Piezas y pruebas sin red
         run: |
           npm ci --ignore-scripts --no-audit --no-fund --prefix automation/playback-probe
-          node --test automation/visita/test_mira.mjs automation/visita/test_ensayo.mjs
+          node --test automation/visita/test_mira.mjs automation/visita/test_ensayo.mjs automation/visita/test_volver.mjs
       - name: Visitar
         env:
           GH_TOKEN: ${{ github.token }}

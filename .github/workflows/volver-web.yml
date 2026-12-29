@@ -1,0 +1,54 @@
+name: Volver a una versión anterior de la web
+# 30/12/2026 (Robin): la pide el dueño desde el editor (Sistema → Nube). Solo vale una de las últimas versiones que ya han estado
+# puestas; se visita y, si no funciona, vuelve la que había. Va en la misma cola que el visitante: los dos cambian lo mismo.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión de la web'
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: zzanime-visita
+  cancel-in-progress: false
+jobs:
+  back:
+    permissions:
+      contents: write
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v5.0.0 (node24)
+        with:
+          node-version: '22'
+      - name: Piezas y pruebas sin red
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix automation/playback-probe
+          node --test automation/visita/test_mira.mjs automation/visita/test_volver.mjs
+      - name: Volver y visitar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.ZZ_CLOUDFLARE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 3407d07c06229321d34863cf0fdac02d
+          PLAYWRIGHT_DIR: ${{ github.workspace }}/automation/playback-probe
+          ZZ_VOLVER: ${{ inputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"; f="$RUNNER_TEMP/out/visita.json"
+          gh api "repos/$GITHUB_REPOSITORY/contents/visita.json?ref=visita" -H 'Accept: application/vnd.github.raw' > "$f" 2>/dev/null || rm -f "$f"
+          node automation/visita/mira.mjs web "$f"
+      - name: Apuntar cómo ha ido (un único commit, se reemplaza)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b visita
+          git config user.name 'ZZAnime automation' && git config user.email 'automation@users.noreply.github.com'
+          git add visita.json && git commit -q -m 'Visitante de prueba: última versión que funciona'
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:visita

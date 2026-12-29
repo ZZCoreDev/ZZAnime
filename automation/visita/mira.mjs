@@ -7,7 +7,10 @@ export const SCRIPT='zzanime-web',DAY=864e5;
 const API='https://api.cloudflare.com/client/v4/accounts/';
 export function cloudflare(account,token,fetcher=fetch,script=SCRIPT){const url=API+account+'/workers/scripts/'+script+'/deployments',call=async(body)=>{const r=await fetcher(url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(30000)});const j=await r.json().catch(()=>null);if(!r.ok||!j?.success)throw Error('cloudflare '+r.status);return j.result;};
  return {/** Version at 100 % now, '' when it is shared or unknown. */async live(){const d=((await call())?.deployments||[]).slice().sort((a,b)=>String(b.created_on).localeCompare(String(a.created_on)))[0],v=d?.versions||[];return v.length===1&&v[0].percentage===100?String(v[0].version_id):'';},
-  async put(id){await call({strategy:'percentage',versions:[{percentage:100,version_id:id}],annotations:{'workers/message':'Visitante de prueba: vuelta a la versión que funciona'}});}};}
+  async put(id,why='Visitante de prueba: vuelta a la versión que funciona'){await call({strategy:'percentage',versions:[{percentage:100,version_id:id}],annotations:{'workers/message':why}});},
+  /** 30/12: the last versions that have been on the web, newest first, each with the day it was put there for the first time. */
+  async list(){const first=new Map();for(const d of (await call())?.deployments||[]){const v=d?.versions?.length===1&&d.versions[0].percentage===100?String(d.versions[0].version_id):'',at=Date.parse(d.created_on);if(ID.test(v)&&at>0)first.set(v,Math.min(at,first.get(v)??Infinity));}
+   return [...first].map(([v,at])=>({v,at})).sort((x,y)=>y.at-x.at);}};}
 const ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** One round. Returns {memory, notice}: notice = null (nothing to say), '' (all well: close it) or the text of the warning. */
 export async function round({cf,visit,memory={},only=false,now=Date.now(),wait=ms=>new Promise(r=>setTimeout(r,ms))}){
@@ -26,7 +29,10 @@ export async function round({cf,visit,memory={},only=false,now=Date.now(),wait=m
  if(await live()===good)try{await cf.put(cur);}catch{return {memory,notice:what+' Tampoco funciona la anterior, que es la que ha quedado puesta.'};}
  return {memory,notice:what+' La versión anterior falla igual, así que la causa está fuera: he dejado puesta la nueva.'};}
 /** 30/12: how long Inicio takes, kept with its version (the last fifteen days). Robin sees it in the editor; it decides nothing here. */
-export function remember(memory,before,ms,now=Date.now()){const old=(Array.isArray(before?.speed)?before.speed:[]).filter(x=>Number.isSafeInteger(x?.at)&&now-x.at<15*DAY&&x.at<=now&&x.ms>0&&ID.test(x.v||''));return {...memory,...(before?.drill?{drill:before.drill}:{}),speed:[...old,...(ms>0&&ID.test(memory.good||'')?[{at:now,ms,v:memory.good}]:[])].slice(-130)};}
+export function remember(memory,before,ms,now=Date.now()){const old=(Array.isArray(before?.speed)?before.speed:[]).filter(x=>Number.isSafeInteger(x?.at)&&now-x.at<15*DAY&&x.at<=now&&x.ms>0&&ID.test(x.v||''));return {...memory,...(before?.drill?{drill:before.drill}:{}),...(before?.web?{web:before.web}:{}),...(before?.back?{back:before.back}:{}),speed:[...old,...(ms>0&&ID.test(memory.good||'')?[{at:now,ms,v:memory.good}]:[])].slice(-130)};}
+/** 30/12 (Robin): the versions the editor offers to go back to: the last six of the last month, and whether each one has passed a visit. */
+export function shelf(list,live,memory,before,now=Date.now()){const ok=new Set([memory?.good,...(memory?.speed||[]).map(x=>x.v),...(before?.web?.list||[]).filter(x=>x?.ok).map(x=>x.v)]);
+ return {now:live,list:list.filter(x=>x.v===live||now-x.at<30*DAY).slice(0,6).map(x=>({...x,...(ok.has(x.v)?{ok:true}:{})}))};}
 const MARK='<!-- visita:web -->',LABEL='vigia',DRILLED='<!-- visita:ensayo -->';
 /** One open issue at most: opened, commented only when the text changes, closed when all is well. */
 export async function tell(gh,notice,now=new Date(),[MARKED,title,well]=[MARK,'La web no pasa la visita de prueba','La web vuelve a pasar la visita']){if(notice===null)return 'none';const rows=await gh('GET','/issues?state=open&labels='+LABEL+'&per_page=100'),i=rows.find(x=>(x.body||'').includes(MARKED)),body=MARKED+'\n'+notice+'\n\nVisitante automático, con una cuenta y datos inventados.';
@@ -38,9 +44,12 @@ async function main(){const file=process.argv[3],{createRequire}=await import('n
  const using=async f=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true});try{return await f(b);}finally{await b.close().catch(()=>{});}},visit=()=>using(b=>VISITS.web(b,ORIGINS.web));
  let memory={};try{if(existsSync(file))memory=JSON.parse(readFileSync(file,'utf8'));}catch{}
  const gh=async(method,path,body)=>{const r=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','User-Agent':'ZZAnime-visita'},...(body?{body:JSON.stringify(body)}:{})});if(!r.ok)throw Error('GitHub '+r.status);return r.json();};
- const x=await round({cf:cloudflare(process.env.CLOUDFLARE_ACCOUNT_ID,process.env.CLOUDFLARE_API_TOKEN),visit,memory,only:process.env.ZZ_VISITA==='avisar'});
+ const cf=cloudflare(process.env.CLOUDFLARE_ACCOUNT_ID,process.env.CLOUDFLARE_API_TOKEN);
+ // Robin asked from the editor for an older version: that, and nothing else.
+ if(process.env.ZZ_VOLVER){const {goBack}=await import('./volver.mjs'),kept=await goBack({cf,visit,memory,to:process.env.ZZ_VOLVER});writeFileSync(file,JSON.stringify(kept));console.log('vuelta pedida:',kept.back.text);return;}
+ const x=await round({cf,visit,memory,only:process.env.ZZ_VISITA==='avisar'});
  const ms=x.notice===''?await using(async b=>{const l=[];for(let i=0;i<6;i++)l.push(await speed(b,ORIGINS.web));return median(l.slice(1));}).catch(()=>0):0;if(ms)console.log('Inicio en',ms,'ms (móvil lento)');
- const kept=remember(x.memory,memory,ms);writeFileSync(file,JSON.stringify(kept));
+ const kept=remember(x.memory,memory,ms);try{kept.web=shelf(await cf.list(),await cf.live(),kept,memory);}catch{}writeFileSync(file,JSON.stringify(kept));
  // Once a month, and only with the real web in good health: the rehearsal in the test web.
  if(x.notice===''&&(process.env.ZZ_ENSAYO==='si'||due(kept.drill))){const d=await drillFor(process.env.CLOUDFLARE_ACCOUNT_ID,process.env.CLOUDFLARE_API_TOKEN,()=>using(b=>VISITS.web(b,DRILL_ORIGIN)));kept.drill={at:Date.now(),...d};
   console.log('ensayo:',d.ok===null?'no se pudo hacer ('+d.why+')':d.ok?'la vuelta atrás funciona':'FALLA: '+d.why);

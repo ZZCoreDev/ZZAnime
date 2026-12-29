@@ -1,0 +1,31 @@
+name: Examen de seguridad
+# 30/12/2026 (Robin): cada jueves, desde fuera y sin permiso, prueba todas las puertas de la base y de los servidores. Solo lee: de la
+# base, la lista de funciones y tablas; de fuera, si contestan. Aquí salen números, nunca nombres. Si algo está abierto, abre un aviso.
+on:
+  schedule:
+    - cron: '23 8 * * 4'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: examen-seguridad
+  cancel-in-progress: false
+jobs:
+  examen:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pruebas sin red
+        run: python3 automation/seguridad/test_examen.py
+      - name: Examen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: python3 automation/seguridad/examen.py

@@ -4,7 +4,7 @@ on:
     - cron: '41 * * * *'
   push:
     branches: [main]
-    paths: ['automation/hourly/health_watch.py', '.github/workflows/health-watch.yml']
+    paths: ['automation/hourly/health_watch.py', 'automation/hourly/did_something.py', '.github/workflows/health-watch.yml']
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -58,7 +58,7 @@ jobs:
           if [ -f "$GITHUB_WORKSPACE/branch-playback-probe/playback-probe.json" ]; then cp "$GITHUB_WORKSPACE/branch-playback-probe/playback-probe.json" "$GITHUB_WORKSPACE/data/state/playback-probe.json"; fi
       - name: Pruebas sin red
         working-directory: code/automation/hourly
-        run: python3 test_health_watch.py
+        run: python3 test_health_watch.py && python3 test_did_something.py
       - name: Comprobar y abrir, actualizar o cerrar issues
         working-directory: code/automation/hourly
         env:

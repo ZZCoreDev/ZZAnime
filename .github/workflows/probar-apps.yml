@@ -1,0 +1,108 @@
+name: Probar apps en aparatos simulados
+# 30/12/2026 (Robin): abre la versión publicada en dos móviles y dos teles simulados: que se instala encima de la anterior, arranca,
+# llega a la pantalla de entrar y no se cierra sola. La pide «Repartir apps» cuando hay una versión sin probar; si falla, la para.
+# Sin cuentas ni llaves: instala la misma app que baja cualquiera.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'mobile o tv (vacío = las que falten)'
+        required: false
+        default: ''
+permissions: {}
+concurrency:
+  group: probar-apps
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'ZZCoreDev/ZZAnime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      aparatos: ${{ steps.plan.outputs.aparatos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 automation/aparatos/test_probar.py
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/aparatos.json?ref=aparatos" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/aparatos.json" 2>/dev/null || rm -f "$RUNNER_TEMP/aparatos.json"
+          python3 automation/aparatos/juntar.py plan "$RUNNER_TEMP/aparatos.json" "$GITHUB_OUTPUT"
+  probar:
+    needs: plan
+    if: needs.plan.outputs.aparatos != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        a: ${{ fromJSON(needs.plan.outputs.aparatos) }}
+    name: ${{ matrix.a.name }}
+    env:
+      KIND: ${{ matrix.a.kind }}
+      CODE: ${{ matrix.a.code }}
+      OLD: ${{ matrix.a.old }}
+      NAME: ${{ matrix.a.name }}
+      IMAGE: ${{ matrix.a.image }}
+      MODEL: ${{ matrix.a.model }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: automation/aparatos
+          persist-credentials: false
+      - name: Bajar la app publicada y la anterior
+        run: |
+          mkdir apk; base="https://github.com/$GITHUB_REPOSITORY/releases/download"; n=ZZAnimeMobile; [ "$KIND" = tv ] && n=ZZAnimeTV
+          curl -fsSL --retry 3 -o apk/nueva.apk "$base/v1.0/$n.apk"
+          [ "$OLD" = 0 ] || curl -fsSL --retry 3 -o apk/anterior.apk "$base/anteriores/$KIND-$OLD.apk" || rm -f apk/anterior.apk
+      - name: Encender el aparato
+        run: bash automation/aparatos/encender.sh "$IMAGE" "$MODEL"
+      - name: Probar
+        run: mkdir r; python3 automation/aparatos/probar.py "$KIND" "$NAME" apk r/resultado.json "$CODE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
+        with:
+          name: resultado-${{ strategy.job-index }}
+          path: r/resultado.json
+          retention-days: 3
+  apuntar:
+    needs: [plan, probar]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.aparatos != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5.1.0 (node24)
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resultado
+        env:
+          APARATOS: ${{ needs.plan.outputs.aparatos }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/r" "$RUNNER_TEMP/out"; f="$RUNNER_TEMP/out/aparatos.json"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/r" || true
+          gh api "repos/$GITHUB_REPOSITORY/contents/aparatos.json?ref=aparatos" -H 'Accept: application/vnd.github.raw' > "$f" 2>/dev/null || rm -f "$f"
+          python3 automation/aparatos/juntar.py fin "$f" "$RUNNER_TEMP/r"
+          cd "$RUNNER_TEMP/out"
+          git init -q && git checkout -q -b aparatos
+          git config user.name 'ZZAnime automation' && git config user.email 'automation@users.noreply.github.com'
+          git add aparatos.json && git commit -q -m 'Probador de aparatos: último resultado'
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push -q -f "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:aparatos
+      - name: Que el reparto decida ya con esto
+        run: gh workflow run repartir-apps.yml --repo "$GITHUB_REPOSITORY" --ref main

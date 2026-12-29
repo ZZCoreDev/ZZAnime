@@ -62,11 +62,21 @@ def fresh(url,title,show,today):
     names=[n for n in called(show,(show.get('_embedded') or {}).get('akas') or []) if len(n)<=120 and normal(n)!=normal(title) and len(normal(n))>=2][:8]
     return {'slug':SLUG.fullmatch(url)[1],'title':title[:200],'names':names,'genres':[SLUGS[g] for g in show.get('genres') or [] if g in SLUGS][:6],'status':'finished' if done else 'currently' if done is False else '',
             'year':int(last['premiereDate'][:4]) if last else 0,'image':image if IMAGE.fullmatch(image) else '','page':show['url'] if PAGE.fullmatch(show.get('url') or '') else ''}
+def saga(url,show,catalogue):
+    """30/12/2026: ours that are other seasons of this same show: exactly one of its names (without the season) and the year of
+    one of its seasons. Never by a title that only looks alike."""
+    names=called(show,(show.get('_embedded') or {}).get('akas') or []);theirs={normal(n) for n in names}|{plain(n) for n in names}
+    years={int(s['premiereDate'][:4]) for s in (show.get('_embedded') or {}).get('seasons') or [] if isinstance(s,dict) and day(s.get('premiereDate'))}
+    found={u:(y,t) for t,y,u in catalogue if u!=url and SLUG.fullmatch(u or '') and {normal(t),plain(t)}&theirs-{''} and y in years}
+    return [SLUG.fullmatch(u)[1] for u in sorted(found,key=lambda u:found[u])][:20]
+def follows(title,show,today):
+    """It says itself that it is a continuation, or its show already had another season."""
+    return plain(title)!=normal(title) or len({s['premiereDate'][:4] for s in seasons(show,today)})>1
 def build(today,airing,accepted,catalogue,before,ask=get,wait=time.sleep):
-    """airing: [url,title,year,anilist]; catalogue: every [title,year] we have, to know what is not new."""
+    """airing: [url,title,year,anilist]; catalogue: every [title,year,url] we have, to know what is not new."""
     shows=dict((before or {}).get('shows') or {});ended=dict((before or {}).get('ended') or {});failed=asked=0
     have={}
-    for t,y in catalogue:have.setdefault(normal(t),set()).add(y or 0)
+    for t,y,_ in catalogue:have.setdefault(normal(t),set()).add(y or 0)
     left=[r for r in airing if key(r[0]) not in ended or far(ended[key(r[0])],today)<=AGAIN]
     try:
         numbers=wikidata_of([r[3] for r in left if r[3] and key(r[0])[:16] not in shows],ask)
@@ -85,7 +95,7 @@ def build(today,airing,accepted,catalogue,before,ask=get,wait=time.sleep):
             if done:ended.setdefault(key(url),today)
             elif done is False:ended.pop(key(url),None)
         except Exception as e:failed+=1;print('not answered:',type(e).__name__)
-    news=[];doubt=[];old={r['slug']:r for r in (before or {}).get('news') or []}
+    news=[];doubt=[];loose=[];old={r['slug']:r for r in (before or {}).get('news') or []}
     for url,row in sorted(accepted.items()):
         m=SLUG.fullmatch(url);title=str(row.get('title') or '').strip()
         if not m or not title:continue
@@ -95,13 +105,15 @@ def build(today,airing,accepted,catalogue,before,ask=get,wait=time.sleep):
             if not show or 'Adult' in (show.get('genres') or []):doubt.append(m[1]);continue
             made=fresh(url,title,show,today);twins=[have[normal(n)] for n in called(show,(show.get('_embedded') or {}).get('akas') or [])+[title] if normal(n) in have]
             if any(not made['year'] or 0 in years or made['year'] in years for years in twins):doubt.append(m[1]);continue  # another name of one we have
+            made['saga']=saga(url,show,catalogue)
+            if not made['saga'] and follows(title,show,today):loose.append(m[1])
             news.append(made)
         except Exception as e:
             failed+=1;print('not answered:',type(e).__name__)
             if m[1] in old:news.append(old[m[1]])
     if asked and failed>max(3,asked//3):raise SystemExit('too many failures: %d of %d; the previous file stays'%(failed,asked))
-    print(len(left),'on the air ·',len(ended),'finished ·',len(news),'new ·',len(doubt),'left out ·',failed,'failed')
-    return {'schema':1,'source':'TVmaze','license':'CC BY-SA 4.0','url':'https://www.tvmaze.com','day':today,'ended':ended,'news':news,'shows':shows}
+    print(len(left),'on the air ·',len(ended),'finished ·',len(news),'new ·',sum(bool(r.get('saga')) for r in news),'in a saga ·',len(doubt),'left out ·',failed,'failed')
+    return {'schema':1,'source':'TVmaze','license':'CC BY-SA 4.0','url':'https://www.tvmaze.com','day':today,'ended':ended,'news':news,'loose':loose,'shows':shows}
 def wikidata_of(anilist,ask):
     """AniList number -> TVmaze show, only when there is a single one."""
     if not anilist:return {}
@@ -115,6 +127,6 @@ def read(path):
     except (OSError,ValueError,TypeError):return {}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--accepted');p.add_argument('--before');p.add_argument('--out',required=True);a=p.parse_args()
-    catalogue=[(r['title'],r.get('year')) for r in json.loads((HERE.parent/'hourly/catalogue.json').read_text(encoding='utf8'))]
+    catalogue=[(r['title'],r.get('year'),r['url']) for r in json.loads((HERE.parent/'hourly/catalogue.json').read_text(encoding='utf8'))]
     d=build(datetime.datetime.now(datetime.timezone.utc).date().isoformat(),read(HERE/'airing.json').get('items') or [],read(a.accepted).get('accepted') or {},catalogue,read(a.before))
     Path(a.out).write_text(json.dumps(d,ensure_ascii=False,separators=(',',':')),encoding='utf8')
