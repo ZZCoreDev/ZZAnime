@@ -64,5 +64,15 @@ class T(unittest.TestCase):
         r=lambda i,slug,s,**k:{'id':i,'body':{'title':'T: Episodio 0','aliases':['capitulo-0:'+slug] if slug else ['Otro'],'synopsis':s},**k}
         rows=[r('1','naruto','Episodio 0 de T.'),r('2','naruto',''),r('3','naruto','La escrita a mano.'),r('4','corta',''),r('5','no-esta',''),r('6','',''),r('7','naruto',syn,auto=['synopsis'])]
         self.assertEqual([x['id'] for x in f.synopses(rows,meta)],['1','2','7']);self.assertEqual(f.synopses(rows,meta)[0],{'id':'1','t':'T: Episodio 0','s':syn})
+    def test_asks_for_the_whole_list_and_never_looks_up_an_episode_zero(self):
+        asked=[];old=f.urllib.request.urlopen
+        class R:
+            def __enter__(self):return self
+            def __exit__(self,*a):pass
+            def read(self,n):return b'{}'
+        f.urllib.request.urlopen=lambda q,timeout:asked.append(dict(q.header_items())) or R()
+        try:f.editor('/api/catalogue-all','k')
+        finally:f.urllib.request.urlopen=old
+        self.assertEqual(asked[0].get('X-zz-editor'),'1');self.assertEqual(f.pick([{'id':'1','body':{'title':'T: Episodio 0','aliases':['capitulo-0:t']}}],{},DAY),[])
     def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r,limits:{},5)
 if __name__=='__main__':unittest.main()

@@ -126,6 +126,7 @@ def look(rows,ask=ask,wait=time.sleep,limits=None):
     e=entities(qids,'labels|aliases|claims|descriptions',ask,wait) if qids else {}
     g={i for x in e.values() for i in ids_of(x,'P136')};names={k:((v.get('labels') or {}).get('en') or {}).get('value','').lower() for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
     return {r['id']:decide(r,[candidate(q,e[q],names,r['title']) for q in sorted(found.get(r['title'],())) if q in e]) for r in rows}
+def zero(row):return any(str(a).startswith('capitulo-0:') for a in (row.get('body') or {}).get('aliases') or [])
 def gaps(row):
     """What the ficha itself does not have (what was filled in by this task does not count as written)."""
     b=row.get('body') or {};auto=row.get('auto') or [];return [k for k in('year','genres','aliases') if k in auto or not b.get(k)]
@@ -135,7 +136,7 @@ def pick(rows,seen,today,limit=PER_DAY):
     old=(today-datetime.timedelta(days=AGAIN)).isoformat();new=[];again=[]
     for r in rows:
         b=r.get('body') or {};t=str(b.get('title') or '').strip()
-        if not t or len(t)>200 or any(ord(c)<32 for c in t) or not gaps(r):continue
+        if not t or len(t)>200 or any(ord(c)<32 for c in t) or zero(r) or not gaps(r):continue
         s=seen.get(r['id']);x={'id':r['id'],'title':t,'kind':'movie' if b.get('kind')=='movie' else 'series','year':0 if 'year' in gaps(r) else int(b['year'])}
         if not s or s.get('t')!=t:new.append(x)
         elif str(s.get('d'))<=old:again.append((str(s['d']),x))
@@ -143,7 +144,8 @@ def pick(rows,seen,today,limit=PER_DAY):
     return (new+[x for _,x in sorted(again,key=lambda p:p[0])])[:limit]
 def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a':c['about']}
 def editor(path,key,body=None):
-    q=urllib.request.Request(EDITOR+path,data=None if body is None else json.dumps(body).encode(),headers={'X-ZZ-Cloud':key,'User-Agent':'ZZAnime-Fichas/1','Content-Type':'application/json'})
+    # X-ZZ-Editor: the whole list. Without it the «Episodio 0» fichas are left out, as for the old apps.
+    q=urllib.request.Request(EDITOR+path,data=None if body is None else json.dumps(body).encode(),headers={'X-ZZ-Cloud':key,'X-ZZ-Editor':'1','User-Agent':'ZZAnime-Fichas/1','Content-Type':'application/json'})
     with urllib.request.urlopen(q,timeout=60) as r:return json.loads(r.read(60_000_000))
 def synopses(rows,meta):
     """30/12/2026: the «Episodio 0» fichas that only say so get the synopsis of their series, which is already in our catalogue."""
@@ -165,8 +167,8 @@ def run(key,today,editor=editor,look=look,say=print,meta=series_meta):
         except Rest as e:rest='rest: '+str(e);break
         items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
         if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
-    zero=synopses(rows,meta());editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every,'syn':zero})
-    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'episode 0 with synopsis',len(zero),rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
+    syn=synopses(rows,meta());editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every,'syn':syn})
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'episode 0',sum(map(zero,rows)),'with synopsis',len(syn),rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
 if __name__=='__main__':
     try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
     except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title
