@@ -113,14 +113,15 @@ def decide(row,found):
     # Several with that name: the drawn one, unless the name is so common that it says nothing.
     if len(drawn)==1 and (year or len(normal(row['title']).split())>=3):return drawn[0],[]
     return None,sorted((c for c in right or near if c['year'] or c['about']),key=lambda c:(not c['drawn'],-(c['year'] or 0)))[:4]
-def look(rows,ask=ask,wait=time.sleep):
-    """id -> (sure, doubts) for these fichas."""
-    found=candidates([r['title'] for r in rows],ask,wait);busy=False
+def look(rows,ask=ask,wait=time.sleep,limits=None):
+    """id -> (sure, doubts) for these fichas. Once the second search is told to rest (limits), only the exact one goes on that day."""
+    limits={} if limits is None else limits
+    found=candidates([r['title'] for r in rows],ask,wait)
     for r in rows:
-        if r['title'] not in found:
+        if r['title'] not in found and not limits.get('search'):
             try:found[r['title']]=set(search(r['title'],ask,wait))
-            except Rest:busy=True;break  # the rest, another day
-    if busy:rows=[r for r in rows if r['title'] in found]
+            except Rest as e:limits['search']=str(e)
+    if limits.get('search'):rows=[r for r in rows if r['title'] in found]  # the others, another day
     qids={q for s in found.values() for q in s}
     e=entities(qids,'labels|aliases|claims|descriptions',ask,wait) if qids else {}
     g={i for x in e.values() for i in ids_of(x,'P136')};names={k:((v.get('labels') or {}).get('en') or {}).get('value','').lower() for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
@@ -128,6 +129,7 @@ def look(rows,ask=ask,wait=time.sleep):
 def gaps(row):
     """What the ficha itself does not have (what was filled in by this task does not count as written)."""
     b=row.get('body') or {};auto=row.get('auto') or [];return [k for k in('year','genres','aliases') if k in auto or not b.get(k)]
+def turn_of(row,today):return hashlib.sha256((today.isoformat()+row['id']).encode()).digest()
 def pick(rows,seen,today,limit=PER_DAY):
     """The fichas to look up today: with gaps, and never seen, with another title or seen long ago."""
     old=(today-datetime.timedelta(days=AGAIN)).isoformat();new=[];again=[]
@@ -137,6 +139,7 @@ def pick(rows,seen,today,limit=PER_DAY):
         s=seen.get(r['id']);x={'id':r['id'],'title':t,'kind':'movie' if b.get('kind')=='movie' else 'series','year':0 if 'year' in gaps(r) else int(b['year'])}
         if not s or s.get('t')!=t:new.append(x)
         elif str(s.get('d'))<=old:again.append((str(s['d']),x))
+    new.sort(key=lambda x:turn_of(x,today))  # others first every day: the ones left without an answer do not hold up the rest
     return (new+[x for _,x in sorted(again,key=lambda p:p[0])])[:limit]
 def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a':c['about']}
 def editor(path,key,body=None):
@@ -145,16 +148,15 @@ def editor(path,key,body=None):
 def run(key,today,editor=editor,look=look,say=print):
     seen=editor('/api/cloud/fichas',key).get('seen') or {};rows=editor('/api/catalogue-all',key).get('items') or []
     if len(rows)<100:raise ValueError('few fichas')  # an empty answer must not make it forget everything
-    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest=''
+    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=0;rest='';limits={}
     for i in range(0,len(todo),BATCH):
         part=todo[i:i+BATCH]
-        try:out=look(part)
+        try:out=look(part,limits=limits)
         except Rest as e:rest='rest: '+str(e);break
         items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
         if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
-        if len(items)<len(part):rest='rest while searching';break
     editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every})
-    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,rest);return done
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
 if __name__=='__main__':
     try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
     except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title

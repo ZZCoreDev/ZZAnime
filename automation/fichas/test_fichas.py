@@ -24,6 +24,13 @@ class T(unittest.TestCase):
     def test_numbers_are_not_mixed(self):self.assertEqual((f.alike('Shrek 2',['Shrek 3']),f.alike('Shrek 2',['Shrek']),f.alike('Shrek 2 (Latino)',['shrek 2'])),(0,0,2))
     def test_busy_source_keeps_what_it_has(self):
         o=f.look([row('a','Ratatouille',2007),row('x','Otra cosa'),row('y','Mas cosas')],lambda u,b=None:source(u,b,['Otra cosa']),quiet);self.assertEqual(list(o),['a'])
+    def test_after_a_rest_only_the_exact_search_goes_on(self):
+        asked=[];limits={}
+        def src(u,b=None):
+            if b is None and 'wbsearch' in u:asked.append(u);raise f.Rest('429')
+            return source(u,b)
+        a=f.look([row('x','Otra cosa'),row('y','Mas cosas'),row('a','Ratatouille',2007)],src,quiet,limits);b=f.look([row('z','Cosa'),row('b','Evolution')],src,quiet,limits)
+        self.assertEqual((list(a),list(b),len(asked),limits),(['a'],['b'],1,{'search':'429'}))
     def test_behind_copies_are_waited_for(self):
         n=[0];w=[]
         def slow(u,b=None):
@@ -34,7 +41,7 @@ class T(unittest.TestCase):
         full={'year':2000,'genres':['drama'],'aliases':['x']};r=lambda i,t,b={},**k:{'id':i,'body':{'title':t,'kind':'movie',**b},**k}
         rows=[r('1','Uno'),r('2','Dos',full),r('3','Tres',full,auto=['year']),r('4','Cuatro',{'year':1999}),r('5','Cinco'),r('6','Seis'),r('7','')]
         seen={'1':{'t':'Uno','d':'2026-12-20'},'5':{'t':'Otro titulo','d':'2026-12-20'},'6':{'t':'Seis','d':'2026-10-01'}}
-        self.assertEqual([(x['id'],x['year']) for x in f.pick(rows,seen,DAY)],[('3',0),('4',1999),('5',0),('6',0)]);self.assertEqual(len(f.pick(rows,seen,DAY,2)),2)
+        self.assertEqual(sorted((x['id'],x['year']) for x in f.pick(rows,seen,DAY)),[('3',0),('4',1999),('5',0),('6',0)]);self.assertEqual(f.pick(rows,seen,DAY)[-1]['id'],'6','the ones already seen, last');self.assertEqual(len(f.pick(rows,seen,DAY,2)),2)
     def go(self,look,n=100,seen={}):
         sent=[];said=[]
         def editor(path,key,body=None):
@@ -43,14 +50,14 @@ class T(unittest.TestCase):
             return {'seen':seen} if path.endswith('/fichas') else {'items':[{'id':str(i),'body':{'title':'Secreto %d'%i,'kind':'movie'}} for i in range(n)]}
         f.run('k',DAY,editor,look,lambda *a:said.append(' '.join(map(str,a))));return sent,said
     def test_run(self):
-        c={'q':'Q1','year':2000,'genres':[],'names':[],'about':''};sent,said=self.go(lambda rows:{r['id']:(c,[]) if r['id']=='0' else (None,[c]) if r['id']=='1' else (None,[]) for r in rows})
-        self.assertEqual([len(s['items']) for s in sent],[30,30,30,10,0]);self.assertEqual(sent[0]['items'][0],{'id':'0','t':'Secreto 0','sure':{'q':'Q1','y':2000,'g':[],'n':[],'a':''}});self.assertIn('doubt',sent[0]['items'][1]);self.assertEqual(len(sent[-1]['all']),100);self.assertNotIn('Secreto',said[0])
+        c={'q':'Q1','year':2000,'genres':[],'names':[],'about':''};sent,said=self.go(lambda rows,limits:{r['id']:(c,[]) if r['id']=='0' else (None,[c]) if r['id']=='1' else (None,[]) for r in rows})
+        self.assertEqual([len(s['items']) for s in sent],[30,30,30,10,0]);self.assertEqual(next(x for s in sent for x in s['items'] if x['id']=='0'),{'id':'0','t':'Secreto 0','sure':{'q':'Q1','y':2000,'g':[],'n':[],'a':''}});self.assertIn('doubt',next(x for s in sent for x in s['items'] if x['id']=='1'));self.assertEqual(len(sent[-1]['all']),100);self.assertNotIn('Secreto',said[0])
     def test_run_stops_when_asked(self):
         n=[0]
-        def look(rows):
+        def look(rows,limits):
             n[0]+=1
             if n[0]>1:raise f.Rest('429')
             return {r['id']:(None,[]) for r in rows}
         self.assertEqual([len(s['items']) for s in self.go(look)[0]],[30,0])
-    def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r:{},5)
+    def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r,limits:{},5)
 if __name__=='__main__':unittest.main()
