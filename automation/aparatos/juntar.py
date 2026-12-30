@@ -7,8 +7,8 @@ sys.path[:0]=[str(Path(__file__).resolve().parent.parent/d) for d in('app_releas
 import publish_app as p
 TRIES=3
 # Android 9 and not 8: on the simulated 8.0 the system itself falls (its own graphics and browser, native), with any version of ours.
-DEVICES={'mobile':[('Móvil nuevo','system-images;android-34;google_apis;x86_64','pixel_6'),('Móvil antiguo','system-images;android-28;google_apis;x86_64','pixel')],
- 'tv':[('Tele nueva','system-images;android-34;android-tv;x86','tv_1080p'),('Tele antigua','system-images;android-28;android-tv;x86','tv_1080p')]}
+DEVICES={'mobile':[('Móvil nuevo','system-images;android-34;google_apis;x86_64','pixel_6'),('Móvil antiguo','system-images;android-26;google_apis;x86_64','pixel')],
+ 'tv':[('Tele nueva','system-images;android-34;android-tv;x86','tv_1080p'),('Tele antigua','system-images;android-26;android-tv;x86','tv_1080p')]}
 def load(path):
     try:x=json.loads(Path(path).read_text(encoding='utf8'));return x if x.get('schema')==1 else {'schema':1}
     except (OSError,ValueError):return {'schema':1}
