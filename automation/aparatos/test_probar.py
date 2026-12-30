@@ -24,6 +24,10 @@ class Tests(unittest.TestCase):
             self.assertIn(why,t.visit(f.app(),'nueva','vieja'))
         self.assertEqual(t.visit(Fake(crash=CRASH%'com.android.systemui').app(),'nueva'),'','another program closing is not ours')
         with self.assertRaises(t.Device):t.visit(Fake(install='Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]').app(),'nueva')
+    def test_notice_left_by_the_previous_one(self):
+        """30/12: on Android 8 the previous version closed by itself and its notice covered the new one."""
+        f=Fake(screens=('<node text="ZZAnime keeps stopping"/><node text="Close app"/>','<node text="Apps"/>',OK));self.assertEqual(t.visit(f.app(),'nueva','vieja'),'')
+        self.assertEqual(sum(c[-2:]==['keyevent','4'] for c in f.calls),1);back=next(i for i,c in enumerate(f.calls) if c[-2:]==['keyevent','4']);self.assertLess(back,next(i for i,c in enumerate(f.calls) if c[0]=='install' and c[-1]=='nueva'))
     def test_only_blames_what_is_sure(self):
         say=lambda *a:(lambda x=list(a):x.pop(0))
         def dead():raise t.Device('no contesta')

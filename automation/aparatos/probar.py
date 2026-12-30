@@ -7,6 +7,7 @@ from pathlib import Path
 PACKAGE={'mobile':'tv.jkanime.mobile','tv':'tv.jkanime.web'}
 # Any of these means that the entry screen is up (login, link with the phone, or the maintenance notice, which is ours too).
 ENTRY=re.compile(r'Entra con|Tu nombre de usuario|Conectar con el m[oó]vil|Contraseña|mantenimiento',re.I)
+STOPPED=re.compile(r'(keeps stopping|has stopped|Close app|se ha detenido|deja de funcionar)',re.I)
 class Device(Exception):"""The simulated device itself failed: it says nothing about the app."""
 def adb(*a,timeout=60,ok=False):
     try:r=subprocess.run(['adb',*map(str,a)],capture_output=True,timeout=timeout)
@@ -50,6 +51,11 @@ class App:
         if m and m[0] not in('INSTALL_FAILED_INSUFFICIENT_STORAGE',):return 'no se deja instalar'+(' encima de la anterior' if over else '')+' ('+m[0]+')'
         raise Device('install: '+out.strip()[-160:])
     def clean(self):self.adb('uninstall',self.p,ok=True);self.adb('logcat','-b','all','-c',ok=True)
+    def tidy(self):
+        """If the previous version closed by itself, its notice stays in front of everything: away with it, it is not about the new one."""
+        for _ in range(4):
+            if not STOPPED.search(str(self.screen())):return
+            self.adb('shell','input','keyevent','4',ok=True);self.sleep(2)
     def use(self):
         """A minute of life: leaves and comes back, turns or moves with the remote, and nothing may close."""
         before=self.pid()
@@ -68,7 +74,7 @@ def visit(app,apk,previous=None):
     app.clean()
     if previous:
         if app.install(previous):previous=None # what fails here is not the new one
-        else:app.open();app.sleep(20);app.adb('shell','am','force-stop',app.p,ok=True);app.adb('logcat','-b','all','-c',ok=True)
+        else:app.open();app.sleep(20);app.adb('shell','am','force-stop',app.p,ok=True);app.tidy();app.adb('logcat','-b','all','-c',ok=True)
     bad=app.install(apk,over=bool(previous))
     if not bad:app.open();bad=app.entry() or app.use()
     if bad:print('--- '+Path(apk).name+': '+bad+'\n'+app.trace(),flush=True)
