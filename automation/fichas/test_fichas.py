@@ -38,7 +38,7 @@ class T(unittest.TestCase):
             return source(u,b)
         self.assertEqual(f.look([row('a','Ratatouille',2007)],slow,w.append)['a'][0]['q'],'Q1');self.assertEqual([x for x in w if x>=20],[20,40,60])
     def test_pick(self):
-        full={'year':2000,'genres':['drama'],'aliases':['x']};r=lambda i,t,b={},**k:{'id':i,'body':{'title':t,'kind':'movie',**b},**k}
+        full={'minutes':90,'year':2000,'genres':['drama'],'aliases':['x']};r=lambda i,t,b={},**k:{'id':i,'body':{'title':t,'kind':'movie',**b},**k}
         rows=[r('1','Uno'),r('2','Dos',full),r('3','Tres',full,auto=['year']),r('4','Cuatro',{'year':1999}),r('5','Cinco'),r('6','Seis'),r('7','')]
         seen={'1':{'t':'Uno','d':'2026-12-20'},'5':{'t':'Otro titulo','d':'2026-12-20'},'6':{'t':'Seis','d':'2026-10-01'}}
         self.assertEqual(sorted((x['id'],x['year']) for x in f.pick(rows,seen,DAY)),[('3',0),('4',1999),('5',0),('6',0)]);self.assertEqual(f.pick(rows,seen,DAY)[-1]['id'],'6','the ones already seen, last');self.assertEqual(len(f.pick(rows,seen,DAY,2)),2)
@@ -74,5 +74,15 @@ class T(unittest.TestCase):
         try:f.editor('/api/catalogue-all','k')
         finally:f.urllib.request.urlopen=old
         self.assertEqual(asked[0].get('X-zz-editor'),'1');self.assertEqual(f.pick([{'id':'1','body':{'title':'T: Episodio 0','aliases':['capitulo-0:t']}}],{},DAY),[])
+    def test_minutes(self):
+        v=lambda n,unit='Q7727',rank='normal':{'rank':rank,'mainsnak':{'datavalue':{'value':{'amount':'+%s'%n,'unit':'http://www.wikidata.org/entity/'+unit}}}};m=lambda *r:f.minutes_of({'claims':{'P2047':list(r)}})
+        self.assertEqual([m(v(92)),m(v(5400,'Q11574')),m(v(1.5,'Q25235')),m(v(92),v(95)),m(v(60),v(120)),m(v(60),v(120,rank='preferred')),m(v(9999)),m(v(92,'Q1')),m({'mainsnak':{}}),m()],[92,90,90,92,0,120,0,0,0,0])
+        self.assertEqual(f.gaps({'body':{'kind':'movie','year':1,'genres':['x'],'aliases':['y']}}),['minutes']);self.assertEqual(f.gaps({'body':{'kind':'series','year':1,'genres':['x'],'aliases':['y']}}),[])
+    def test_known_films_get_their_length_without_searching(self):
+        sent=[];length=dict(ITEMS['Q1'],claims={**ITEMS['Q1']['claims'],'P2047':[{'mainsnak':{'datavalue':{'value':{'amount':'+111','unit':'http://x/Q7727'}}}}]})
+        def editor(path,key,body=None):
+            if body is not None:sent.append(body);return {}
+            return {'seen':{},'q':{'a':'Q1','b':'mal'}} if path.endswith('/fichas') else {'items':[{'id':str(i),'body':{'title':'T: Episodio 0','aliases':['capitulo-0:t']}} for i in range(100)]}
+        f.run('k',DAY,editor,None,lambda *a:None,lambda:{},lambda asked:f.lengths(asked,lambda u,b=None:{'entities':{'Q1':length}},quiet));self.assertEqual(sent[0]['min'],[{'id':'a','q':'Q1','m':111}])
     def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r,limits:{},5)
 if __name__=='__main__':unittest.main()
