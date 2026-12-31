@@ -67,6 +67,7 @@ jobs:
           python3 test_old_chapter_verify.py
           python3 test_link_health.py
           python3 test_portada.py
+          python3 test_ficha_backdrops.py
           python3 test_flv_mega_build.py
           node test_identities.cjs
           node test_device_sig.mjs
@@ -206,7 +207,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.ZZ_CLOUDFLARE_TOKEN }}
         run: python3 chapter_images.py --publish
       # 21/12/2026 (Robin): fondo ancho de cada serie nueva para su ficha. Si falla, la vuelta de capítulos sigue igual.
-      - name: Buscar el fondo de las series nuevas
+      # 31/12/2026 (Robin): y de cada ficha nueva del editor. Aquí solo se decide cuáles y dónde mirar; nada de títulos en el registro.
+      - name: Ver qué fichas nuevas no tienen imagen ancha
+        if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: code/automation/hourly
+        env:
+          ZZ_DATA: ${{ github.workspace }}/data/state
+          ZZ_EDITOR_CLOUD_KEY: ${{ secrets.ZZ_EDITOR_CLOUD_KEY }}
+          ZZ_FANART_KEY: ${{ secrets.ZZ_FANART_KEY }}
+        run: python3 ficha_backdrops.py
+      - name: Buscar el fondo de las series y fichas nuevas
         if: inputs.proof != true && vars.ZZ_HOURLY_ENABLED == 'true'
         continue-on-error: true
         timeout-minutes: 4
