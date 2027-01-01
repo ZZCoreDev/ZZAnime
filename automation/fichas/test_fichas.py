@@ -31,6 +31,17 @@ class T(unittest.TestCase):
             return source(u,b)
         a=f.look([row('x','Otra cosa'),row('y','Mas cosas'),row('a','Ratatouille',2007)],src,quiet,limits);b=f.look([row('z','Cosa'),row('b','Evolution')],src,quiet,limits)
         self.assertEqual((list(a),list(b),len(asked),limits),(['a'],['b'],1,{'search':'429'}))
+    def test_busy_for_a_while_rests_and_goes_on(self):
+        for code in f.BUSY:
+            n=[0];w=[];limits={}
+            def src(u,b=None):
+                if b is None and 'wbsearch' in u:
+                    n[0]+=1
+                    if n[0]<=2*(6 if code=='maxlag' else 1):return {'error':{'code':code}}
+                return source(u,b)
+            o=f.look([row('c','GRAN viaje EL'),row('y','Mas cosas')],src,w.append,limits);self.assertEqual((list(o),w.count(300),limits),(['c','y'],2,{'rests':2}))
+        w=[];limits={};o=f.look([row('a','Ratatouille',2007),row('x','Otra cosa'),row('y','Mas cosas')],lambda u,b=None:source(u,b,['Otra cosa','Mas cosas']),w.append,limits)
+        self.assertEqual((list(o),w.count(300),limits),(['a'],f.RESTS,{'rests':f.RESTS,'search':'maxlag'}),'it does not insist for ever')
     def test_behind_copies_are_waited_for(self):
         n=[0];w=[]
         def slow(u,b=None):

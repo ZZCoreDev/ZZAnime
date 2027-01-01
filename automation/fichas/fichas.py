@@ -14,6 +14,7 @@ WORDS=(('action','accion'),('adventure','aventura'),('comedy','comedia'),('comed
        ('sport','deportes'),('superhero','super-poderes'),('martial arts','artes-marciales'),('parod','parodia'),('mecha','mecha'),('supernatural','sobrenatural'),('psycholog','psicologico'),('vampire','vampiros'),
        ('isekai','isekai'),('slice of life','cosas-de-la-vida'),('magic','magia'),('samurai','samurai'),('space opera','space'))
 ADULT=('hentai','porn','erotic')
+BUSY=('maxlag','cirrussearch-too-busy-error');RESTS=5
 class Rest(Exception):"""The source asks for a rest."""
 def ask(url,body=None):
     q=urllib.request.Request(url,data=body,headers={'User-Agent':AGENT,'Accept':'application/json'})
@@ -139,8 +140,11 @@ def look(rows,ask=ask,wait=time.sleep,limits=None):
     found=candidates([r['title'] for r in rows],ask,wait)
     for r in rows:
         if r['title'] not in found and not limits.get('search'):
-            try:found[r['title']]=set(search(r['title'],ask,wait))
-            except Rest as e:limits['search']=str(e)
+            while True:
+                try:found[r['title']]=set(search(r['title'],ask,wait));break
+                except Rest as e:
+                    if str(e) not in BUSY or limits.get('rests',0)>=RESTS:limits['search']=str(e);break
+                    limits['rests']=limits.get('rests',0)+1;wait(300)  # 01/01/2027: it is busy for a while, not closed: a real rest and the same title again
     if limits.get('search'):rows=[r for r in rows if r['title'] in found]  # the others, another day
     qids={q for s in found.values() for q in s}
     e=entities(qids,'labels|aliases|claims|descriptions',ask,wait) if qids else {}
