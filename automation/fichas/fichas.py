@@ -97,6 +97,16 @@ def minutes_of(e):
         except (TypeError,KeyError,ValueError):continue
         if 1<=m<=400:out.append(m)
     return min(out) if out and max(out)-min(out)<=max(5,min(out)//10) else 0
+RATINGS=('P3306','P2629','P1981','P1657')
+def years_of(label):
+    """The age an official rating says, as 0 (everybody), 7, 12, 16 or 18. None when it is not one of the known ones."""
+    t=str(label or '').strip().lower();m=re.fullmatch(r'(?:fsk|not recommended for (?:children|people|audiences|persons) under|(?=\d+a? certificate)) ?(\d{1,2})a?(?: certificate| years?)?',t)
+    n={'general audiences':0,'g':0,'u certificate':0,'pg':7,'pg certificate':7,'pg-13':12,'r':16,'nc-17':18}.get(t,int(m[1]) if m else None)
+    return None if n is None else next(a for top,a in((0,0),(7,7),(13,12),(16,16),(99,18)) if n<=top)
+def age_of(e,names):
+    """The Spanish rating of a film; without it, the most careful of the British, German and American ones. -1: nobody says it."""
+    got={p:[a for a in(years_of(names.get(i)) for i in ids_of(e,p)) if a is not None] for p in RATINGS};first=got['P3306'] or [a for p in RATINGS[1:] for a in got[p]]
+    return max(first) if first else -1
 def slugs(names):
     out=[]
     for n in names:
@@ -111,7 +121,7 @@ def candidate(qid,e,genre_names,title):
         k=normal(n)
         if n and len(k)>=3 and len(n)<=80 and k not in seen:seen.add(k);other.append(n)
     every=[v['value'] for v in lab.values() if 'value' in v]+[a['value'] for v in al.values() for a in v]+[v.get('text') for v in values(e,'P1476') if isinstance(v,dict)]
-    return {'q':qid,'alike':alike(title,every),'year':year_of(e),'min':minutes_of(e) if kinds&FILM else 0,'genres':slugs(g),'names':other[:4],'film':bool(kinds&FILM),'series':bool(kinds&SERIES),'drawn':bool(kinds&DRAWN) or any('anim' in x for x in g),
+    return {'q':qid,'alike':alike(title,every),'year':year_of(e),'min':minutes_of(e) if kinds&FILM else 0,'age':age_of(e,genre_names) if kinds&FILM else -1,'genres':slugs(g),'names':other[:4],'film':bool(kinds&FILM),'series':bool(kinds&SERIES),'drawn':bool(kinds&DRAWN) or any('anim' in x for x in g),
             'adult':any(w in x for x in g for w in ADULT),'about':((e.get('descriptions') or {}).get('es') or (e.get('descriptions') or {}).get('en') or {}).get('value','')[:120]}
 def decide(row,found):
     """(sure, doubts). Sure: the only one that can be. In doubt, up to four for Robin to choose."""
@@ -134,7 +144,7 @@ def look(rows,ask=ask,wait=time.sleep,limits=None):
     if limits.get('search'):rows=[r for r in rows if r['title'] in found]  # the others, another day
     qids={q for s in found.values() for q in s}
     e=entities(qids,'labels|aliases|claims|descriptions',ask,wait) if qids else {}
-    g={i for x in e.values() for i in ids_of(x,'P136')};names={k:((v.get('labels') or {}).get('en') or {}).get('value','').lower() for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
+    g={i for x in e.values() for p in('P136',)+RATINGS for i in ids_of(x,p)};names={k:((v.get('labels') or {}).get('en') or {}).get('value','').lower() for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
     return {r['id']:decide(r,[candidate(q,e[q],names,r['title']) for q in sorted(found.get(r['title'],())) if q in e]) for r in rows}
 def zero(row):return any(str(a).startswith('capitulo-0:') for a in (row.get('body') or {}).get('aliases') or [])
 def gaps(row):
@@ -152,15 +162,17 @@ def pick(rows,seen,today,limit=PER_DAY):
         elif str(s.get('d'))<=old:again.append((str(s['d']),x))
     new.sort(key=lambda x:turn_of(x,today))  # others first every day: the ones left without an answer do not hold up the rest
     return (new+[x for _,x in sorted(again,key=lambda p:p[0])])[:limit]
-def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a':c['about'],**({'m':c['min']} if c.get('min') else {})}
+def short(c):return {'q':c['q'],'y':c['year'],'g':c['genres'],'n':c['names'],'a':c['about'],'e':c.get('age',-1),**({'m':c['min']} if c.get('min') else {})}
 def editor(path,key,body=None):
     # X-ZZ-Editor: the whole list. Without it the «Episodio 0» fichas are left out, as for the old apps.
     q=urllib.request.Request(EDITOR+path,data=None if body is None else json.dumps(body).encode(),headers={'X-ZZ-Cloud':key,'X-ZZ-Editor':'1','User-Agent':'ZZAnime-Fichas/1','Content-Type':'application/json'})
     with urllib.request.urlopen(q,timeout=60) as r:return json.loads(r.read(60_000_000))
 def lengths(asked,ask=ask,wait=time.sleep):
-    """31/12/2026: the films already known (id -> Wikidata number) that still have no length: straight by their number, without searching."""
+    """31/12/2026: the films already known (id -> Wikidata number) that still have no length or no age: straight by their number, without searching."""
     e=entities(set(asked.values()),'claims',ask,wait) if asked else {}
-    return [{'id':i,'q':q,'m':minutes_of(e[q]) if set(ids_of(e[q],'P31'))&FILM else 0} for i,q in asked.items() if q in e]
+    film={q for q in e if set(ids_of(e[q],'P31'))&FILM};g={i for q in film for p in RATINGS for i in ids_of(e[q],p)}
+    names={k:((v.get('labels') or {}).get('en') or {}).get('value','') for k,v in (entities(g,'labels',ask,wait) if g else {}).items()}
+    return [{'id':i,'q':q,'m':minutes_of(e[q]) if q in film else 0,'e':age_of(e[q],names) if q in film else -1} for i,q in asked.items() if q in e]
 def synopses(rows,meta):
     """30/12/2026: the «Episodio 0» fichas that only say so get the synopsis of their series, which is already in our catalogue."""
     of={k.lower():v[4].strip() for k,v in meta.items() if isinstance(v,list) and len(v)>4};out=[]
@@ -174,12 +186,12 @@ def series_meta():
 def run(key,today,editor=editor,look=look,say=print,meta=series_meta,lengths=lengths):
     was=editor('/api/cloud/fichas',key);seen=was.get('seen') or {};rows=editor('/api/catalogue-all',key).get('items') or []
     if len(rows)<100:raise ValueError('few fichas')  # an empty answer must not make it forget everything
-    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=long=0;rest='';limits={}
+    every=[r['id'] for r in rows];todo=pick(rows,seen,today);sure=doubt=done=long=aged=0;rest='';limits={}
     try:
         asked={i:q for i,q in (was.get('q') or {}).items() if re.fullmatch(r'Q[1-9]\d{0,11}',str(q))};known=list(asked.items())[:1500]
         for i in range(0,len(known),200):
             got=lengths(dict(known[i:i+200]))
-            if got:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'min':got});long+=sum(x['m']>0 for x in got)
+            if got:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'min':got});long+=sum(x['m']>0 for x in got);aged+=sum(x.get('e',-1)>=0 for x in got)
     except Rest as e:rest='rest: '+str(e);todo=[]
     for i in range(0,len(todo),BATCH):
         part=todo[i:i+BATCH]
@@ -188,7 +200,7 @@ def run(key,today,editor=editor,look=look,say=print,meta=series_meta,lengths=len
         items=[{'id':r['id'],'t':r['title'],**({'sure':short(out[r['id']][0])} if out[r['id']][0] else {}),**({'doubt':[short(c) for c in out[r['id']][1]]} if out[r['id']][1] else {})} for r in part if r['id'] in out]
         if items:editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':items});done+=len(items);sure+=sum('sure' in x for x in items);doubt+=sum('doubt' in x for x in items)
     syn=synopses(rows,meta());editor('/api/cloud/fichas',key,{'day':today.isoformat(),'items':[],'all':every,'syn':syn})
-    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'episode 0',sum(map(zero,rows)),'with synopsis',len(syn),'lengths',long,rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
+    say('looked',done,'of',len(todo),'sure',sure,'doubt',doubt,'episode 0',sum(map(zero,rows)),'with synopsis',len(syn),'lengths',long,'ages',aged,rest,'second search rested: '+limits['search'] if limits.get('search') else '');return done
 if __name__=='__main__':
     try:run(os.environ['ZZ_EDITOR_CLOUD_KEY'],datetime.datetime.now(datetime.timezone.utc).date())
     except Exception as e:sys.exit('failed: '+type(e).__name__+(' '+str(e.code) if isinstance(e,urllib.error.HTTPError) else ''))  # never the text: it could carry a title

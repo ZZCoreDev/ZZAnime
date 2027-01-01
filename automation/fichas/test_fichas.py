@@ -51,7 +51,7 @@ class T(unittest.TestCase):
         f.run('k',DAY,editor,look,lambda *a:said.append(' '.join(map(str,a))));return sent,said
     def test_run(self):
         c={'q':'Q1','year':2000,'genres':[],'names':[],'about':''};sent,said=self.go(lambda rows,limits:{r['id']:(c,[]) if r['id']=='0' else (None,[c]) if r['id']=='1' else (None,[]) for r in rows})
-        self.assertEqual([len(s['items']) for s in sent],[30,30,30,10,0]);self.assertEqual(next(x for s in sent for x in s['items'] if x['id']=='0'),{'id':'0','t':'Secreto 0','sure':{'q':'Q1','y':2000,'g':[],'n':[],'a':''}});self.assertIn('doubt',next(x for s in sent for x in s['items'] if x['id']=='1'));self.assertEqual(len(sent[-1]['all']),100);self.assertNotIn('Secreto',said[0])
+        self.assertEqual([len(s['items']) for s in sent],[30,30,30,10,0]);self.assertEqual(next(x for s in sent for x in s['items'] if x['id']=='0'),{'id':'0','t':'Secreto 0','sure':{'q':'Q1','y':2000,'g':[],'n':[],'a':'','e':-1}});self.assertIn('doubt',next(x for s in sent for x in s['items'] if x['id']=='1'));self.assertEqual(len(sent[-1]['all']),100);self.assertNotIn('Secreto',said[0])
     def test_run_stops_when_asked(self):
         n=[0]
         def look(rows,limits):
@@ -74,6 +74,10 @@ class T(unittest.TestCase):
         try:f.editor('/api/catalogue-all','k')
         finally:f.urllib.request.urlopen=old
         self.assertEqual(asked[0].get('X-zz-editor'),'1');self.assertEqual(f.pick([{'id':'1','body':{'title':'T: Episodio 0','aliases':['capitulo-0:t']}}],{},DAY),[])
+    def test_ages(self):
+        for t,n in(('general audiences',0),('not recommended for children under 12',12),('not recommended for children under 7',7),('U certificate',0),('PG certificate',7),('12A certificate',12),('15 certificate',16),('18 certificate',18),('FSK 0',0),('FSK 6',7),('FSK 16',16),('PG-13',12),('R',16),('NC-17',18),('Particularly suitable for kids',None),('',None),(None,None),('certificate',None)):self.assertEqual(f.years_of(t),n,t)
+        e=lambda **p:{'claims':{k:[{'mainsnak':{'datavalue':{'value':{'id':i}}}} for i in v] for k,v in p.items()}};names={'es':'not recommended for children under 12','kid':'Particularly suitable for kids','all':'general audiences','u':'U certificate','pg':'PG','r':'R'}
+        self.assertEqual(f.age_of(e(P3306=['es'],P1657=['r']),names),12);self.assertEqual(f.age_of(e(P3306=['all','kid'],P1657=['pg']),names),0);self.assertEqual(f.age_of(e(P2629=['u'],P1657=['pg']),names),7);self.assertEqual(f.age_of(e(P2758=['all']),names),-1);self.assertEqual(f.age_of({},names),-1)
     def test_minutes(self):
         v=lambda n,unit='Q7727',rank='normal':{'rank':rank,'mainsnak':{'datavalue':{'value':{'amount':'+%s'%n,'unit':'http://www.wikidata.org/entity/'+unit}}}};m=lambda *r:f.minutes_of({'claims':{'P2047':list(r)}})
         self.assertEqual([m(v(92)),m(v(5400,'Q11574')),m(v(1.5,'Q25235')),m(v(92),v(95)),m(v(60),v(120)),m(v(60),v(120,rank='preferred')),m(v(9999)),m(v(92,'Q1')),m({'mainsnak':{}}),m()],[92,90,90,92,0,120,0,0,0,0])
@@ -83,6 +87,6 @@ class T(unittest.TestCase):
         def editor(path,key,body=None):
             if body is not None:sent.append(body);return {}
             return {'seen':{},'q':{'a':'Q1','b':'mal'}} if path.endswith('/fichas') else {'items':[{'id':str(i),'body':{'title':'T: Episodio 0','aliases':['capitulo-0:t']}} for i in range(100)]}
-        f.run('k',DAY,editor,None,lambda *a:None,lambda:{},lambda asked:f.lengths(asked,lambda u,b=None:{'entities':{'Q1':length}},quiet));self.assertEqual(sent[0]['min'],[{'id':'a','q':'Q1','m':111}])
+        f.run('k',DAY,editor,None,lambda *a:None,lambda:{},lambda asked:f.lengths(asked,lambda u,b=None:{'entities':{'Q1':length}},quiet));self.assertEqual(sent[0]['min'],[{'id':'a','q':'Q1','m':111,'e':-1}])
     def test_an_empty_catalogue_changes_nothing(self):self.assertRaises(ValueError,self.go,lambda r,limits:{},5)
 if __name__=='__main__':unittest.main()
